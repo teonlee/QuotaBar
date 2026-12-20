@@ -10,16 +10,19 @@ There are three surfaces, and each can be switched off on its own:
 
 | Surface | Shows | Updates |
 |---|---|---|
-| **Live Activity** (Lock Screen) | "AyBar", a bar and reset countdown for the worst quota, and up to six reporting accounts below | Pushed, at most once a minute |
+| **Live Activity** (Lock Screen and Dynamic Island) | A quota summary with an accent and reset countdown, a progress bar, and up to six reporting accounts on the Lock Screen | Pushed, at most once a minute |
 | **Lock Screen widget** | One quota as a gauge: a bar on the rectangular widget, a ring on the circular one | When iOS redraws widgets, about every 15 minutes |
 | **Home Screen widget** | The same content as the Live Activity, but it stays where you put it | When iOS redraws widgets, about every 15 minutes |
 
-Percentages are **remaining**, so a full ring means a full quota. The worst quota leads: it is the one the tile is coloured and barred for. Credit-based quotas show their balance instead of a percentage.
+Each account shows its primary quota: the 5-hour session window for Claude and Codex,
+or the first reported quota if there is no session window. The row follows the app's
+lineup order, combines duplicate sign-ins for the same provider, and shows the first
+six accounts that report usage.
 
-Each account shows its limiting quota. The row follows the app's lineup order,
-combines duplicate sign-ins for the same provider, and shows the first six
-accounts that report usage. The worst quota still sets the accent and countdown,
-even if its account is past the sixth cell.
+The primary quota that needs the most attention sets the accent, reset countdown,
+and automatic gauge, even if its account is past the sixth cell. The bar shows
+the lowest remaining percentage among the primary quotas. Credit-based quotas
+show their balance, and a full ring means a full quota.
 
 ## Setup
 
@@ -35,7 +38,7 @@ Everything is in **Settings → Notify!**.
 Then set up the surfaces:
 
 - **Live Activity**, **Lock Screen widget** and **Home Screen widget** are on by default once publishing is on. Turn off any you don't want.
-- **Gauge provider** / **Gauge quota** choose what the Lock Screen widget shows. **Automatic** shows whichever quota needs attention most.
+- **Gauge provider** / **Gauge quota** can still pin any reporting window, including a weekly one. **Automatic**, also used when the pinned window stops reporting, shows the primary quota that needs the most attention.
 - **Home Screen widget**: needs a recent Notify! version. In Notify!, turn it on under **Settings → Home Screen Widgets**. Creating it puts nothing on screen by itself. Add it from iOS's own widget picker, as you would any widget.
 - Add the Lock Screen widget from iOS's Lock Screen editor.
 

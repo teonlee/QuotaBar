@@ -60,7 +60,5 @@ jobs:
           git add .all-contributorsrc README.md website/public/index.html
           git commit -m "docs: sync contributors [skip ci]"
           git push
-          # A push with GITHUB_TOKEN starts no workflows, so deploy the site here
-          gh workflow run website.yml --ref main
         env:
           GH_TOKEN: ${{ github.token }}

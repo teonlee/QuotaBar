@@ -41,7 +41,7 @@ That last part is the premise rather than a coincidence, and it is what makes th
 
 The Home Screen widget is also the newest surface on Notify!'s side, and that shows in two places. It needs a recent Notify!, where it is turned on under Settings then Home Screen Widgets. And creating one over the gateway puts nothing on a screen by itself: it fills a slot the user still has to place through iOS's own widget picker, the same as any other widget.
 
-**The Lock Screen widget** is the glanceable one, and the only surface with a shape of its own. Its gauge is a single chosen quota: a headline value, a unit, a quieter second line naming the provider and the window, and a `progress` the gateway draws as a bar on the rectangular widget and as a ring on the circular one. The gauge shows whichever quota needs attention most until the user picks a specific one.
+**The Lock Screen widget** is the glanceable one, and the only surface with a shape of its own. Its gauge is a single chosen quota: a headline value, a unit, a quieter second line naming the provider and the window, and a `progress` the gateway draws as a bar on the rectangular widget and as a ring on the circular one. The automatic gauge follows the same primary quota as the Live Activity headline in the Dynamic Island.
 
 The app reads the Monitor's lineup and passes each account's product id,
 lineup id, available sign-in identity and quota windows to
@@ -59,9 +59,11 @@ Monitor lineup → Notify readings → NotifyPayloadBuilder → shared tile → 
   matching sign-in identity. Compare email identities case-insensitively.
   Distinct product ids and unknown identities retain their own cells. An
   account's position comes from its first reporting occurrence in the lineup.
-- **Show the account's limiting quota.** Of its available windows, choose
-  by status severity and then by how little is left. Use deterministic
-  tie-breaks. Percentages are remaining and credit balances keep their units.
+- **Show the account's primary quota.** Choose its first session window
+  (5 hours for Claude and Codex), or its first reading in provider order
+  if it reports no session window. The selected window supplies the cell's
+  value, unit and tint. Percentages are remaining and credit balances keep
+  their units.
 - **Use lineup order.** Show the first six distinct reporting accounts.
   Accounts without reported quotas and previously published windows occupy
   no cells. The old tile-order preference no longer controls the row.
@@ -69,11 +71,14 @@ Monitor lineup → Notify readings → NotifyPayloadBuilder → shared tile → 
   short account identifier where needed. Fit the tag and identifier into
   24 characters before encoding, resolving collisions deterministically.
   Sign-in identity is an input to deduplication and never appears in full.
-- **Keep the headline useful.** Tint, reset countdown and headline follow
-  the worst quota across the reporting lineup, including accounts beyond
-  the six-cell cap. Tile progress uses the worst percentage-based quota
-  when the headline is a credit balance. The Lock Screen widget retains
-  its individually selectable single-window gauge.
+- **Rank the primary quotas for the headline.** Rank one primary window per
+  account, including accounts beyond the six-cell cap, by status severity,
+  then lowest percent remaining, then deterministic tie-breaks. The headline
+  supplies the body summary, tint, reset countdown and automatic gauge.
+  Tile progress uses the lowest remaining percentage among the primary
+  windows measured in percent. The widget gauge can still pin any reporting
+  window, including a weekly one, and falls back to the headline if that
+  window stops reporting.
 
 The published row depends on current lineup data. Equal readings and
 selections produce equal payloads.

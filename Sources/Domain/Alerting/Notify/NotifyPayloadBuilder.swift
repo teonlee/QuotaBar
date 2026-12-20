@@ -19,16 +19,21 @@ public struct NotifyPayloadBuilder: Sendable {
         includesScreenTile: Bool = true,
         statusPolicy: StatusPolicy = .absolute
     ) -> NotifyPayload {
-        let ordered = Self.ordered(readings, under: statusPolicy)
-        guard let headline = ordered.first else { return .empty }
-
         var seen: Set<AccountKey> = []
         let accounts = readings.filter { seen.insert(AccountKey($0)).inserted }
+        let primaryByAccount = Dictionary(readings.map { (AccountKey($0), $0) }) { earlier, later in
+            if earlier.quota.quotaType != .session, later.quota.quotaType == .session {
+                return later
+            }
+            return earlier
+        }
+        let primaryReadings = accounts.compactMap { primaryByAccount[AccountKey($0)] }
+        guard let headline = Self.ordered(primaryReadings, under: statusPolicy).first else { return .empty }
+
         let labels = Self.labels(for: accounts)
-        let limiting = Dictionary(ordered.map { (AccountKey($0), $0) }, uniquingKeysWith: { first, _ in first })
-        let metrics = accounts.prefix(NotifyLimits.metricCount).compactMap { reading -> NotifyMetric? in
-            let key = AccountKey(reading)
-            guard let quota = limiting[key]?.quota, let label = labels[key] else { return nil }
+        let metrics = primaryReadings.prefix(NotifyLimits.metricCount).compactMap { reading -> NotifyMetric? in
+            guard let label = labels[AccountKey(reading)] else { return nil }
+            let quota = reading.quota
             return NotifyMetric(
                 label: label,
                 value: Self.headlineValue(for: quota),
@@ -42,14 +47,14 @@ public struct NotifyPayloadBuilder: Sendable {
             body: Self.summary(for: headline, account: labels[AccountKey(headline)] ?? headline.providerName),
             symbolName: NotifySymbol.quota,
             tintHex: headline.quota.status(under: statusPolicy).notifyTintHex,
-            progress: Self.progress(for: ordered),
+            progress: Self.progress(for: primaryReadings),
             trailing: headline.quota.compactResetTime,
             metrics: metrics
         ) : nil
         return NotifyPayload(
             tile: includesTile ? tile : nil,
             gauge: includesGauge
-                ? gauge(ordered: ordered, headline: headline, labels: labels, selection: gaugeSelection, policy: statusPolicy)
+                ? gauge(readings: readings, headline: headline, labels: labels, selection: gaugeSelection, policy: statusPolicy)
                 : nil,
             screenTile: includesScreenTile ? tile : nil
         )
@@ -100,8 +105,8 @@ public struct NotifyPayloadBuilder: Sendable {
         return nil
     }
 
-    /// The row follows lineup order. This ranking selects each limiting window
-    /// and the overall headline, including windows outside the six cells.
+    /// Ranks the primary windows for the headline, including accounts outside
+    /// the six cells. The same ranking breaks ties for a pinned window.
     static func ordered(_ readings: [NotifyQuotaReading], under policy: StatusPolicy = .absolute) -> [NotifyQuotaReading] {
         readings.sorted { left, right in
             let leftStatus = left.quota.status(under: policy)
@@ -120,13 +125,17 @@ public struct NotifyPayloadBuilder: Sendable {
     // MARK: - Gauge
 
     private func gauge(
-        ordered: [NotifyQuotaReading],
+        readings: [NotifyQuotaReading],
         headline: NotifyQuotaReading,
         labels: [AccountKey: String],
         selection: NotifyGaugeSelection,
         policy: StatusPolicy
     ) -> NotifyGauge? {
-        let shown = Self.selected(from: ordered, selection: selection) ?? headline
+        let shown = if selection.isAutomatic {
+            headline
+        } else {
+            Self.selected(from: Self.ordered(readings, under: policy), selection: selection) ?? headline
+        }
 
         return NotifyGauge(
             title: title,
@@ -202,10 +211,11 @@ public struct NotifyPayloadBuilder: Sendable {
         return parts.joined(separator: ", ")
     }
 
-    /// The bar on the tile. Money-based quotas have no percentage to draw, so
-    /// the bar falls through to the worst quota that does have one rather than
-    /// disappearing whenever a credit balance happens to be the headline.
-    static func progress(for ordered: [NotifyQuotaReading]) -> Double? {
-        ordered.first { !$0.quota.isDollarBased }?.quota.percentRemaining
+    /// The tile bar uses the lowest primary percentage and skips credit balances.
+    static func progress(for primaryReadings: [NotifyQuotaReading]) -> Double? {
+        primaryReadings.lazy
+            .filter { !$0.quota.isDollarBased }
+            .map(\.quota.percentRemaining)
+            .min()
     }
 }

@@ -2,73 +2,37 @@ name: Build
 
 on:
   push:
-    branches: [main, develop]
+    branches: [main]
   pull_request:
-    branches: [main, develop]
+    branches: [main]
+  workflow_dispatch:
 
-# A newer push to the same branch or PR replaces this run, so a queued or
-# running one is cancelled instead of waiting for a scarce macOS runner.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: build-${{ github.ref }}
   cancel-in-progress: true
+
+env:
+  AYBAR_NO_AWS: "1"
 
 jobs:
   build:
-    name: Build and Verify
+    name: Build (SwiftPM, macOS arm64)
     runs-on: macos-26
-
     steps:
       - name: Checkout
         uses: actions/checkout@v5
 
-      # No explicit Swift toolchain setup: use the runner's bundled Xcode, the
-      # same toolchain Tuist builds its macro prebuilts (SwiftSyntax) against.
-      # Installing a separate toolchain via SwiftyLab/setup-swift drifted out of
-      # sync with those prebuilts and broke the Release build ("SwiftSyntax was
-      # created for incompatible target"). Mirrors the passing tests.yml.
-
-      # Cold runs re-fetch every external dependency into Tuist/.build (the
-      # aws-sdk-swift checkout alone takes ~3 min), so cache that. Keys hash
-      # the dependency manifests; bump the `v1` suffix by hand to discard a
-      # poisoned cache. tests.yml uses the same key and shares this cache.
-      #
-      # DerivedData is deliberately NOT cached, in this workflow or tests.yml.
-      # It holds compiled modules and a build description written for one
-      # checkout, and a run that restored another's failed before a build or a
-      # test ran: "Unable to resolve module dependency: '_SubprocessCShims'
-      # (in target 'SwiftTerm')" — SwiftTerm's module map described a C target
-      # built somewhere else. tests.yml dropped its cache for this first, on
-      # the belief that build.yml "builds with fine"; build.yml then failed the
-      # same way, so both build from a clean DerivedData now. What crosses runs
-      # is the dependency checkouts, which `tuist install` revalidates.
-      - name: Cache Tuist dependencies
-        uses: actions/cache@v5
-        with:
-          path: |
-            ~/Library/Caches/tuist
-            Tuist/.build
-          key: tuist-v1-${{ runner.os }}-${{ hashFiles('Tuist/Package.swift', 'Tuist.swift', 'App/Project.swift', 'Workspace.swift', 'Package.swift') }}
-          restore-keys: |
-            tuist-v1-${{ runner.os }}-
-
-      # `brew update` first: the runner image's Homebrew metadata is as old as
-      # the image, and `Tuist/Package.swift` needs Tuist 4.209 or later (AGENTS.md).
-      - name: Install Tuist
-        run: |
-          brew update --quiet
-          brew install --cask tuist
-          tuist version
-
-      - name: Install Dependencies
-        run: tuist install
-
-      - name: Generate Project
-        run: |
-          tuist generate --no-open
-          ./scripts/fix-swiftterm-metal.sh
-
-      - name: Build Debug
-        run: xcodebuild build -scheme AyBar -workspace AyBar.xcworkspace -destination 'platform=macOS,arch=arm64' -derivedDataPath .derivedData
+      # QuotaBar is built locally with SwiftPM and the Command Line Tools
+      # (scripts/build-spm-app.sh), so CI uses the same SwiftPM build instead of
+      # the upstream Tuist/Xcode project, which does not know the API Keys vault.
+      # The AWS SDK is left out, as in the local build.
+      - name: Build the #Preview macro stand-in
+        run: swift build -c release --package-path scripts/previews-stub
 
       - name: Build Release
-        run: xcodebuild build -scheme AyBar -workspace AyBar.xcworkspace -destination 'platform=macOS,arch=arm64' -configuration Release -derivedDataPath .derivedData
+        run: |
+          P="$PWD/scripts/previews-stub/.build/release/PreviewsMacros"
+          swift build -c release --product AyBar \
+            -Xswiftc -load-plugin-executable -Xswiftc "$P#PreviewsMacros" \
+            -Xswiftc -Xcc -Xswiftc -fmodule-map-file="$PWD/.build/checkouts/swift-subprocess/Sources/_SubprocessCShims/include/module.modulemap" \
+            -Xswiftc -Xcc -Xswiftc -I"$PWD/.build/checkouts/swift-subprocess/Sources/_SubprocessCShims/include"

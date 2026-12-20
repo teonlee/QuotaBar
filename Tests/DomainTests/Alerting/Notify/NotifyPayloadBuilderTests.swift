@@ -54,10 +54,10 @@ struct NotifyPayloadBuilderTests {
         #expect(payload.gauge == nil)
     }
 
-    // MARK: - The worst quota leads
+    // MARK: - Primary quotas
 
     @Test
-    func `should lead the tile with the worst window, in its color`() {
+    func `should lead the tile with the most severe primary quota, in its color`() {
         // Given one window of each severity, from three different providers
         let readings = [
             reading(80, provider: "claude", name: "Claude", quotaType: .weekly),
@@ -85,12 +85,12 @@ struct NotifyPayloadBuilderTests {
         ])
 
         #expect(payload.tile?.metrics.map(\.label) == ["Claude", "Codex home", "Codex work", "DeepSeek", "Grok"])
-        #expect(payload.tile?.metrics.map(\.value) == ["20", "60", "35", "75", "90"])
+        #expect(payload.tile?.metrics.map(\.value) == ["80", "60", "35", "75", "90"])
         #expect(payload.tile == payload.screenTile)
     }
 
     @Test
-    func `should keep the account order and labels as its limiting window changes`() {
+    func `should keep the account order and labels as its quota levels change`() {
         let second = reading(35, provider: "claude.alt", product: "claude", accountLabel: "work")
         let earlier = builder.payload(readings: [
             reading(5), reading(75, quotaType: .weekly), second,
@@ -101,7 +101,31 @@ struct NotifyPayloadBuilderTests {
 
         #expect(earlier.tile?.metrics.map(\.label) == ["Claude", "Claude work"])
         #expect(later.tile?.metrics.map(\.label) == earlier.tile?.metrics.map(\.label))
-        #expect(later.tile?.metrics.map(\.value) == ["40", "35"])
+        #expect(later.tile?.metrics.map(\.value) == ["75", "35"])
+    }
+
+    @Test
+    func `should show the session value and color when the weekly quota is critical`() {
+        let payload = builder.payload(readings: [
+            reading(3, quotaType: .weekly),
+            reading(80),
+        ])
+
+        #expect(payload.tile?.metrics.first?.value == "80")
+        #expect(payload.tile?.metrics.first?.unit == "%")
+        #expect(payload.tile?.metrics.first?.tintHex == healthyTint)
+    }
+
+    @Test
+    func `should show the first reported quota when an account has no session window`() {
+        let payload = builder.payload(readings: [
+            reading(55, quotaType: .weekly),
+            reading(3, quotaType: .modelSpecific("other")),
+        ])
+
+        #expect(payload.tile?.metrics.first?.value == "55")
+        #expect(payload.tile?.tintHex == healthyTint)
+        #expect(payload.gauge?.detail == "Claude 7d")
     }
 
     @Test
@@ -123,7 +147,7 @@ struct NotifyPayloadBuilderTests {
     }
 
     @Test
-    func `should keep the first six accounts and let an omitted quota set the accent`() throws {
+    func `should keep the first six accounts and ignore an omitted account's lower weekly quota`() throws {
         let readings = (1...8).flatMap { index in
             let id = "example.\(index)"
             return [
@@ -134,18 +158,32 @@ struct NotifyPayloadBuilderTests {
         let tile = try #require(builder.payload(readings: readings).tile)
 
         #expect(tile.metrics.map(\.label) == (1...6).map { "Example \($0)" })
-        #expect(tile.metrics.map(\.value) == Array(repeating: "45", count: 6))
-        #expect(tile.tintHex == criticalTint)
-        #expect(tile.progress == 3)
+        #expect(tile.metrics.map(\.value) == Array(repeating: "55", count: 6))
+        #expect(tile.tintHex == healthyTint)
+        #expect(tile.progress == 55)
+    }
+
+    @Test
+    func `should let an account beyond the first six set the accent when its primary quota is lowest`() {
+        let readings = (1...7).map { index in
+            reading(index == 7 ? 3 : 55, provider: "example.\(index)", name: "Example", product: "example")
+        }
+        let payload = builder.payload(readings: readings)
+
+        #expect(payload.tile?.metrics.map(\.value) == Array(repeating: "55", count: 6))
+        #expect(payload.tile?.tintHex == criticalTint)
+        #expect(payload.tile?.progress == 3)
+        #expect(payload.gauge?.value == "3")
     }
 
     // MARK: - The bar
 
     @Test
-    func `should fill the tile's bar from the lowest percentage window`() {
+    func `should fill the tile's bar from the lowest primary percentage`() {
         let payload = builder.payload(readings: [
-            reading(70, quotaType: .weekly),
+            reading(10, quotaType: .weekly),
             reading(45, quotaType: .session),
+            reading(60, provider: "codex", name: "Codex"),
         ])
 
         #expect(payload.tile?.progress == 45)
@@ -162,7 +200,8 @@ struct NotifyPayloadBuilderTests {
                 quotaType: .modelSpecific("credits"),
                 dollarRemaining: Decimal(string: "2.10")
             ),
-            reading(70, provider: "claude", name: "Claude", quotaType: .weekly),
+            reading(35, quotaType: .weekly),
+            reading(70),
         ]
 
         // When
@@ -187,12 +226,12 @@ struct NotifyPayloadBuilderTests {
     }
 
     @Test
-    func `should show a dollar balance with no percent sign and no bar`() {
+    func `should show the only reported window when it is a dollar balance`() {
         let payload = builder.payload(readings: [
             reading(
                 60,
-                provider: "ampcode",
-                name: "Amp Code",
+                provider: "deepseek",
+                name: "DeepSeek",
                 quotaType: .modelSpecific("credits"),
                 dollarRemaining: Decimal(string: "2.10")
             ),
@@ -200,6 +239,7 @@ struct NotifyPayloadBuilderTests {
 
         #expect(payload.tile?.metrics.first?.value == "$2.10")
         #expect(payload.tile?.metrics.first?.unit == nil)
+        #expect(payload.tile?.progress == nil)
         #expect(payload.gauge?.value == "$2.10")
         #expect(payload.gauge?.unit == nil)
         #expect(payload.gauge?.progress == nil)
@@ -212,6 +252,7 @@ struct NotifyPayloadBuilderTests {
         // Given a worse window than the one the user pinned
         let readings = [
             reading(8, provider: "claude", name: "Claude"),
+            reading(55, provider: "codex", name: "Codex"),
             reading(70, provider: "codex", name: "Codex", quotaType: .weekly),
         ]
 
@@ -229,30 +270,37 @@ struct NotifyPayloadBuilderTests {
     }
 
     @Test
-    func `should show the worst window on the widget gauge when none is pinned`() {
+    func `should use the lowest primary quota for the headline and automatic gauge`() {
         let payload = builder.payload(readings: [
-            reading(8, provider: "claude", name: "Claude"),
-            reading(70, provider: "codex", name: "Codex", quotaType: .weekly),
+            reading(3, quotaType: .weekly),
+            reading(75),
+            reading(40, provider: "codex", name: "Codex", resetsAt: Date().addingTimeInterval(2 * 3600)),
+            reading(5, provider: "codex", name: "Codex", quotaType: .weekly),
         ])
 
-        #expect(payload.gauge?.value == "8")
-        #expect(payload.gauge?.tintHex == criticalTint)
-        #expect(payload.gauge?.detail?.contains("Claude 5h") == true)
+        #expect(payload.tile?.body?.contains("Codex 5h, 40% left, resets in") == true)
+        #expect(payload.tile?.tintHex == warningTint)
+        #expect(payload.tile?.trailing != nil)
+        #expect(payload.gauge?.value == "40")
+        #expect(payload.gauge?.progress == 40)
+        #expect(payload.gauge?.tintHex == warningTint)
+        #expect(payload.gauge?.detail?.contains("Codex 5h, resets in") == true)
     }
 
     @Test
-    func `should show the worst window on the widget gauge when the pinned one stops reporting`() {
+    func `should show the lowest primary quota on the widget gauge when the pinned window stops reporting`() {
         // A provider the user switched off, or a probe that stopped returning
         // that window, must not leave the widget blank.
         let payload = builder.payload(
             readings: [
-                reading(8, provider: "claude", name: "Claude"),
+                reading(3, quotaType: .weekly),
+                reading(40),
                 reading(70, provider: "codex", name: "Codex", quotaType: .weekly),
             ],
             gaugeSelection: NotifyGaugeSelection(providerId: "gemini", quotaKey: "session")
         )
 
-        #expect(payload.gauge?.value == "8")
+        #expect(payload.gauge?.value == "40")
         #expect(payload.gauge?.detail?.contains("Claude 5h") == true)
     }
 
