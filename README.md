@@ -119,6 +119,12 @@ The SwiftPM build leaves out the AWS SDK, so Amazon Bedrock usage is unavailable
 
 ---
 
+## 🪜 Companion Tool
+
+Need automatic failover when a Claude or Codex account hits a rate limit? [RungRelay](https://github.com/teonlee/RungRelay) routes requests to the next available account while the limited one cools down.
+
+---
+
 ## 📄 License
 
 QuotaBar is released under the **Apache License 2.0**. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
