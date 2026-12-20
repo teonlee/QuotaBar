@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>QuotaBar Style A</title>
+<style>
+  body { font: 14px system-ui; }
+  .bar { display: inline-flex; align-items: center; height: 22px; gap: 9px; padding: 0 4px;
+         font: bold 14px system-ui; font-variant-numeric: tabular-nums; }
+  .dark { background: #232936; color: #fff; text-shadow: 0 1px 1px #0009; }
+  .light { background: #f1f4f9; color: #111827; }
+  .bar span { color: var(--ink); }
+  .bar sub { margin-left: 1.5pt; font: 600 8.5pt system-ui; vertical-align: -1pt; }
+  .dark sub { color: #cbd5e1; } .light sub { color: #475569; }
+  .dark .claude { --ink: #ff9f43; } .light .claude { --ink: #994200; }
+  .dark .codex { --ink: #4ade80; } .light .codex { --ink: #146b35; }
+  .dark .grok { --ink: #38bdf8; } .light .grok { --ink: #005d89; }
+  .dark .deepseek { --ink: #a5b4fc; } .light .deepseek { --ink: #4b46a4; }
+</style>
+<p>Dark appearance</p>
+<div class="bar dark"><span class="claude">42<sub>g</sub></span><span class="claude">91<sub>u</sub></span><span class="codex">41<sub>g</sub></span><span class="codex">100<sub>u</sub></span><span class="grok">99</span><span class="deepseek">5.27</span></div>
+<p>Light appearance</p>
+<div class="bar light"><span class="claude">42<sub>g</sub></span><span class="claude">91<sub>u</sub></span><span class="codex">41<sub>g</sub></span><span class="codex">100<sub>u</sub></span><span class="grok">99</span><span class="deepseek">5.27</span></div>
+<p>All slots empty</p>
+<div class="bar dark">QB</div>
+<p>C1 · Claude · alex@example.com · 96.5% left · Resets in 1h 31m - today 18:00</p>
+</html>

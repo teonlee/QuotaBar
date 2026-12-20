@@ -1,0 +1,306 @@
+{
+  "profile": {
+    "id": "copilot",
+    "name": "Copilot",
+    "links": {
+      "dashboard": "https://github.com/settings/copilot/features",
+      "status": "https://www.githubstatus.com"
+    },
+    "look": {
+      "symbol": "chevron.left.forwardslash.chevron.right",
+      "icon": "CopilotIcon",
+      "color": {
+        "light": [
+          0.26,
+          0.43,
+          0.82
+        ],
+        "dark": [
+          0.38,
+          0.55,
+          0.93
+        ]
+      },
+      "gradientEnd": {
+        "light": [
+          0.45,
+          0.3,
+          0.8
+        ],
+        "dark": [
+          0.55,
+          0.4,
+          0.9
+        ]
+      }
+    }
+  },
+  "enabledByDefault": false,
+  "order": 60,
+  "settings": [
+    {
+      "id": "token",
+      "label": "GitHub Token",
+      "kind": "secret",
+      "scope": "account"
+    },
+    {
+      "id": "username",
+      "label": "GitHub Username",
+      "scope": "account",
+      "for": [
+        "billing"
+      ],
+      "kind": {
+        "text": {
+          "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$"
+        }
+      }
+    },
+    {
+      "id": "plan",
+      "label": "Copilot Plan",
+      "scope": "account",
+      "for": [
+        "billing"
+      ],
+      "default": "pro",
+      "kind": {
+        "choice": [
+          {
+            "id": "pro",
+            "label": "Pro (1,500 AI credits)",
+            "allowance": "1500",
+            "report": "ai_credit",
+            "unit": "AI credits"
+          },
+          {
+            "id": "proPlus",
+            "label": "Pro+ (7,000 AI credits)",
+            "allowance": "7000",
+            "report": "ai_credit",
+            "unit": "AI credits"
+          },
+          {
+            "id": "max",
+            "label": "Max (20,000 AI credits)",
+            "allowance": "20000",
+            "report": "ai_credit",
+            "unit": "AI credits"
+          },
+          {
+            "id": "business",
+            "label": "Business (1,900 AI credits)",
+            "allowance": "1900",
+            "report": "ai_credit",
+            "unit": "AI credits"
+          },
+          {
+            "id": "enterprise",
+            "label": "Enterprise (3,900 AI credits)",
+            "allowance": "3900",
+            "report": "ai_credit",
+            "unit": "AI credits"
+          },
+          {
+            "id": "proAnnual",
+            "label": "Pro, annual on premium requests (300)",
+            "allowance": "300",
+            "report": "premium_request",
+            "unit": "premium requests"
+          },
+          {
+            "id": "proPlusAnnual",
+            "label": "Pro+, annual on premium requests (1,500)",
+            "allowance": "1500",
+            "report": "premium_request",
+            "unit": "premium requests"
+          }
+        ]
+      }
+    },
+    {
+      "id": "manualUsage",
+      "label": "Used This Month (when GitHub shows none)",
+      "for": [
+        "billing"
+      ],
+      "kind": {
+        "text": {
+          "pattern": "^[0-9]+(\\.[0-9]+)?%?$"
+        }
+      }
+    },
+    {
+      "id": "authEnvVar",
+      "label": "Environment variable",
+      "default": "COPILOT_TOKEN"
+    },
+    {
+      "id": "tokenFile",
+      "label": "Token File (JSON with a GitHub OAuth token, newest match)",
+      "for": [
+        "copilotAPI"
+      ]
+    },
+    {
+      "id": "tokenFileField",
+      "label": "Token Field in the File",
+      "default": "$.refresh_token",
+      "for": [
+        "copilotAPI"
+      ]
+    },
+    {
+      "id": "apiHost",
+      "label": "GitHub API Host (api.github.com, or api.<tenant>.ghe.com for GHE.com)",
+      "default": "api.github.com",
+      "for": [
+        "copilotAPI"
+      ],
+      "kind": {
+        "text": {
+          "pattern": "^api\\.(github\\.com|[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.ghe\\.com)$"
+        }
+      }
+    }
+  ],
+  "defaultDataSource": "billing",
+  "dataSources": [
+    {
+      "kind": "billing",
+      "label": "Billing API",
+      "summary": "Reads this month's usage from GitHub billing with a fine-grained token, against your plan's allowance",
+      "credential": {
+        "firstOf": [
+          {
+            "environment": "{{setting.authEnvVar}}"
+          },
+          {
+            "setting": "token"
+          }
+        ],
+        "with": {
+          "username": "{{setting.username}}"
+        },
+        "match": {
+          "username": "^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$"
+        }
+      },
+      "fetch": {
+        "http": {
+          "url": "https://api.github.com/users/{{username}}/settings/billing/{{setting.plan.report}}/usage",
+          "timeout": 30,
+          "headers": {
+            "Authorization": "Bearer {{token}}",
+            "Accept": "application/vnd.github+json",
+            "X-GitHub-Api-Version": "2026-03-10"
+          }
+        }
+      },
+      "errors": {
+        "http.403": {
+          "executionFailed": "Forbidden - ensure the token has 'Plan: read' permission"
+        },
+        "http.404": {
+          "executionFailed": "User not found or no billing access"
+        }
+      },
+      "mapping": {
+        "script": {
+          "file": "copilot-billing.js",
+          "credential": [
+            "username"
+          ],
+          "values": {
+            "allowance": "{{setting.plan.allowance}}",
+            "unit": "{{setting.plan.unit}}",
+            "manualUsage": "{{setting.manualUsage}}"
+          }
+        }
+      },
+      "fallbackOn": {
+        "authenticationRequired": "copilotAPI"
+      }
+    },
+    {
+      "kind": "copilotAPI",
+      "label": "Copilot API",
+      "summary": "Reads your Copilot plan's AI credits with a classic token or the GitHub CLI's login",
+      "credential": {
+        "firstOf": [
+          {
+            "environment": "{{setting.authEnvVar}}"
+          },
+          {
+            "setting": "token"
+          },
+          {
+            "jsonFile": {
+              "path": "{{setting.tokenFile}}",
+              "token": "{{setting.tokenFileField}}"
+            }
+          },
+          {
+            "keychain": {
+              "service": "gh:github.com",
+              "encoding": "goKeyringBase64",
+              "token": "$"
+            }
+          }
+        ],
+        "with": {
+          "apiHost": "{{setting.apiHost}}"
+        },
+        "match": {
+          "apiHost": "^api\\.(github\\.com|[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.ghe\\.com)$"
+        }
+      },
+      "fetch": {
+        "http": {
+          "url": "https://{{apiHost}}/copilot_internal/user",
+          "timeout": 30,
+          "headers": {
+            "Authorization": "Bearer {{token}}",
+            "Accept": "application/json"
+          }
+        }
+      },
+      "errors": {
+        "http.403": {
+          "executionFailed": "Forbidden - ensure the classic token has the 'copilot' scope"
+        },
+        "http.404": {
+          "executionFailed": "No Copilot subscription found"
+        }
+      },
+      "mapping": {
+        "script": {
+          "file": "copilot-user.js"
+        }
+      }
+    }
+  ],
+  "usageHistory": {
+    "records": {
+      "files": "${LLM_ARCHIVE_USAGE:-~/.local/share/llm-archive/usage}/*.jsonl",
+      "format": "jsonLines",
+      "where": {
+        "path": "$.auth_ref",
+        "equals": "{{account.gatewayAuth#sha256.64}}"
+      },
+      "at": "$.at",
+      "id": [
+        "$.id"
+      ],
+      "model": "$.model",
+      "tokens": {
+        "input": "$.tokens.input",
+        "output": "$.tokens.output",
+        "cacheWrite": "$.tokens.cache_write",
+        "cacheRead": "$.tokens.cache_read"
+      }
+    },
+    "sessionGap": 1800
+  }
+}

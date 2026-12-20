@@ -1,0 +1,634 @@
+{
+  "profile": {
+    "id": "claude",
+    "name": "Claude",
+    "links": {
+      "dashboard": "https://claude.ai/new#settings/usage",
+      "dashboardByPlan": {
+        "claudeApi": "https://console.anthropic.com/settings/billing"
+      },
+      "status": "https://status.anthropic.com"
+    },
+    "look": {
+      "symbol": "brain.fill",
+      "icon": "ClaudeIcon",
+      "color": {
+        "light": [0.95, 0.48, 0.38],
+        "dark": [0.98, 0.55, 0.45]
+      },
+      "gradientEnd": {
+        "light": [0.92, 0.45, 0.72],
+        "dark": [0.85, 0.35, 0.65]
+      }
+    }
+  },
+  "cli": "claude",
+  "enabledByDefault": true,
+  "order": 10,
+  "guestPasses": { "plans": ["claudeMax", "ULTRA"] },
+  "defaultDataSource": "cli",
+  "dataSources": [
+    {
+      "kind": "cli",
+      "label": "CLI",
+      "summary": "Runs `claude /usage` command. Works with any auth method.",
+      "fetch": {
+        "cli": {
+          "cli": "claude",
+          "args": ["/usage", "--allowed-tools", ""],
+          "input": "",
+          "timeout": 20,
+          "workingDirectory": "dedicated",
+          "environment": {
+            "unset": ["CLAUDE_CODE_OAUTH_TOKEN"],
+            "set": {
+              "AYBAR_PROBE": "1"
+            }
+          },
+          "readyWhen": [
+            "% used",
+            "% left",
+            "rate limited",
+            "Error:",
+            "/usage is only available"
+          ],
+          "screen": "rendered",
+          "autoResponses": {
+            "Esc to cancel": "\r",
+            "Ready to code here?": "\r",
+            "Press Enter to continue": "\r",
+            "ctrl+t to disable": "\r",
+            "Yes, I trust this folder": "\r"
+          },
+          "session": {
+            "id": { "stable": "AyBar Probe" },
+            "create": ["--session-id", "{{id}}", "--name", "AyBar Probe"],
+            "resume": ["--resume", "{{id}}"],
+            "resumeOn": ["already in use"],
+            "recreateOn": ["no conversation found", "no session found"],
+            "unsupportedOn": [
+              "unknown option '--session-id'",
+              "unknown option '--name'",
+              "unknown option '--resume'",
+              "unexpected argument '--session-id'",
+              "unexpected argument '--name'",
+              "unexpected argument '--resume'"
+            ]
+          }
+        }
+      },
+      "mapping": {
+        "script": {
+          "file": "claude-usage-screen.js"
+        }
+      },
+      "recover": {
+        "folderTrustRequired": {
+          "patchJSONFile": {
+            "path": ["{{account.folder}}/.claude.json", "${CLAUDE_CONFIG_DIR:-~}/.claude.json"],
+            "keys": ["projects", "{{cliDirectory}}", "hasTrustDialogAccepted"],
+            "value": true
+          }
+        }
+      },
+      "fallbackOn": {
+        "subscriptionRequired": "cliCost"
+      },
+      "fallback": "api"
+    },
+    {
+      "kind": "cliCost",
+      "label": "CLI cost",
+      "hidden": true,
+      "fetch": {
+        "cli": {
+          "cli": "claude",
+          "args": ["/cost", "--allowed-tools", ""],
+          "input": "",
+          "timeout": 20,
+          "workingDirectory": "dedicated",
+          "environment": {
+            "unset": ["CLAUDE_CODE_OAUTH_TOKEN"],
+            "set": {
+              "AYBAR_PROBE": "1"
+            }
+          },
+          "screen": "rendered",
+          "autoResponses": {
+            "Esc to cancel": "\r",
+            "Ready to code here?": "\r",
+            "Press Enter to continue": "\r",
+            "ctrl+t to disable": "\r",
+            "Yes, I trust this folder": "\r"
+          },
+          "session": {
+            "id": { "stable": "AyBar Probe" },
+            "create": ["--session-id", "{{id}}", "--name", "AyBar Probe"],
+            "resume": ["--resume", "{{id}}"],
+            "resumeOn": ["already in use"],
+            "recreateOn": ["no conversation found", "no session found"],
+            "unsupportedOn": [
+              "unknown option '--session-id'",
+              "unknown option '--name'",
+              "unknown option '--resume'",
+              "unexpected argument '--session-id'",
+              "unexpected argument '--name'",
+              "unexpected argument '--resume'"
+            ]
+          }
+        }
+      },
+      "mapping": {
+        "script": {
+          "file": "claude-cost-screen.js"
+        }
+      },
+      "fallback": "api"
+    },
+    {
+      "kind": "gateway",
+      "label": "Gateway",
+      "summary": "Reads the plan usage through ay-gateway's /v1/claude/usage with the gateway's own login, so QuotaBar has no login to renew. Falls back to the API when the gateway is down or doesn't hold the login.",
+      "credential": { "jsonFile": { "path": "{{setting.gatewayKeyFile}}", "token": "$.api_key", "everyLogin": true } },
+      "fetch": {
+        "http": {
+          "url": "{{setting.gatewayURL}}/v1/claude/usage?auth={{account.gatewayAuth#sha256.64}}",
+          "headers": { "Authorization": "Bearer {{token}}", "Accept": "application/json" },
+          "timeout": 20
+        }
+      },
+      "cache": { "ttl": 300 },
+      "mapping": {
+        "json": {
+          "notAnObject": "Failed to parse usage response",
+          "plan": [
+            {
+              "when": { "path": "$.profile.rate_limit_tier", "equals": "default_claude_max_20x" },
+              "path": "$.profile.organization_type",
+              "plans": { "claude_max": "ULTRA", "max": "ULTRA" }
+            },
+            {
+              "path": "$.profile.organization_type",
+              "plans": {
+                "claude_max": "claudeMax",
+                "max": "claudeMax",
+                "claude_pro": "claudePro",
+                "pro": "claudePro",
+                "claude_api": "claudeApi",
+                "api": "claudeApi",
+                "claude_team": "TEAM",
+                "team": "TEAM",
+                "claude_enterprise": "ENTERPRISE",
+                "enterprise": "ENTERPRISE"
+              }
+            }
+          ],
+          "quotas": [
+            {
+              "kind": "session",
+              "at": "$.five_hour",
+              "usedPercent": "utilization",
+              "resetsAt": {
+                "iso8601": "resets_at"
+              },
+              "overLimit": true,
+              "countdown": "hours",
+              "window": {
+                "hours": 5
+              }
+            },
+            {
+              "kind": "weekly",
+              "at": "$.seven_day",
+              "usedPercent": "utilization",
+              "resetsAt": {
+                "iso8601": "resets_at"
+              },
+              "overLimit": true,
+              "countdown": "hours",
+              "window": {
+                "days": 7
+              }
+            },
+            {
+              "kind": "model",
+              "name": "sonnet",
+              "at": "$.seven_day_sonnet",
+              "usedPercent": "utilization",
+              "resetsAt": {
+                "iso8601": "resets_at"
+              },
+              "overLimit": true,
+              "countdown": "hours",
+              "window": {
+                "days": 7
+              }
+            },
+            {
+              "kind": "model",
+              "name": "opus",
+              "at": "$.seven_day_opus",
+              "usedPercent": "utilization",
+              "resetsAt": {
+                "iso8601": "resets_at"
+              },
+              "overLimit": true,
+              "countdown": "hours",
+              "window": {
+                "days": 7
+              }
+            },
+            {
+              "kind": "model",
+              "each": "$.limits",
+              "where": {
+                "path": "kind",
+                "equals": "weekly_scoped"
+              },
+              "name": {
+                "firstOf": ["scope.model.display_name"],
+                "firstWord": true,
+                "lowercase": true
+              },
+              "usedPercent": "percent",
+              "resetsAt": {
+                "iso8601": "resets_at"
+              },
+              "overLimit": true,
+              "countdown": "hours",
+              "unique": true,
+              "window": {
+                "days": 7
+              }
+            }
+          ],
+          "cost": [
+            {
+              "kind": "extraUsage",
+              "when": {
+                "path": "$.spend.enabled",
+                "equals": true
+              },
+              "used": {
+                "amount": "$.spend.used.amount_minor",
+                "decimals": "$.spend.used.exponent"
+              },
+              "limit": {
+                "amount": "$.spend.limit.amount_minor",
+                "decimals": "$.spend.limit.exponent"
+              }
+            },
+            {
+              "kind": "extraUsage",
+              "when": {
+                "path": "$.extra_usage.is_enabled",
+                "equals": true
+              },
+              "used": {
+                "amount": "$.extra_usage.used_credits",
+                "decimals": ["$.extra_usage.decimal_places", 2]
+              },
+              "limit": {
+                "amount": "$.extra_usage.monthly_limit",
+                "decimals": ["$.extra_usage.decimal_places", 2]
+              }
+            }
+          ]
+        }
+      },
+      "fallback": { "to": "api" }
+    },
+    {
+      "kind": "api",
+      "label": "API",
+      "summary": "Calls Anthropic API directly. Faster, uses OAuth credentials.",
+      "credential": {
+        "firstOf": [
+          {
+            "jsonFile": {
+              "path": "{{account.folder}}/.credentials.json",
+              "token": "$.claudeAiOauth.accessToken",
+              "refreshToken": "$.claudeAiOauth.refreshToken",
+              "expiresAt": "$.claudeAiOauth.expiresAt",
+              "subscriptionType": "$.claudeAiOauth.subscriptionType",
+              "rateLimitTier": "$.claudeAiOauth.rateLimitTier",
+              "scopes": "$.claudeAiOauth.scopes#joined"
+            }
+          },
+          {
+            "keychain": {
+              "service": "Claude Code-credentials",
+              "token": "$.claudeAiOauth.accessToken",
+              "refreshToken": "$.claudeAiOauth.refreshToken",
+              "expiresAt": "$.claudeAiOauth.expiresAt",
+              "subscriptionType": "$.claudeAiOauth.subscriptionType",
+              "rateLimitTier": "$.claudeAiOauth.rateLimitTier",
+              "scopes": "$.claudeAiOauth.scopes#joined"
+            }
+          },
+          {
+            "keychain": {
+              "service": "Claude Code-credentials-{{account.folder#sha256.8}}",
+              "token": "$.claudeAiOauth.accessToken",
+              "refreshToken": "$.claudeAiOauth.refreshToken",
+              "expiresAt": "$.claudeAiOauth.expiresAt",
+              "subscriptionType": "$.claudeAiOauth.subscriptionType",
+              "rateLimitTier": "$.claudeAiOauth.rateLimitTier",
+              "scopes": "$.claudeAiOauth.scopes#joined"
+            }
+          },
+          {
+            "environment": "CLAUDE_CODE_OAUTH_TOKEN"
+          }
+        ],
+        "refresh": {
+          "oauth2": {
+            "tokenURL": "https://platform.claude.com/v1/oauth/token",
+            "clientId": "9d1c250a-e61b-44d9-88ed-5944d1962f5e",
+            "scope": "user:profile user:inference user:sessions:claude_code",
+            "scopeFrom": "scopes",
+            "bodyFormat": "json",
+            "dueWhen": {
+              "expiresAt": "expiresAt",
+              "unit": "milliseconds",
+              "skew": 300
+            },
+            "onStatus": [401, 403],
+            "hint": "Run `claude` in terminal to log in again."
+          }
+        }
+      },
+      "fetch": {
+        "http": {
+          "url": "https://api.anthropic.com/api/oauth/usage",
+          "headers": {
+            "Authorization": "Bearer {{token}}",
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+            "anthropic-beta": "oauth-2025-04-20",
+            "User-Agent": "AyBar"
+          },
+          "timeout": 15
+        }
+      },
+      "cache": {
+        "ttl": 300
+      },
+      "mapping": {
+        "json": {
+          "notAnObject": "Failed to parse usage response",
+          "plan": [
+            {
+              "when": { "path": "$credential.rateLimitTier", "equals": "default_claude_max_20x" },
+              "path": "$credential.subscriptionType",
+              "plans": { "claude_max": "ULTRA", "max": "ULTRA" }
+            },
+            {
+              "path": "$credential.subscriptionType",
+              "plans": {
+                "claude_max": "claudeMax",
+                "max": "claudeMax",
+                "claude_pro": "claudePro",
+                "pro": "claudePro",
+                "claude_api": "claudeApi",
+                "api": "claudeApi",
+                "claude_team": "TEAM",
+                "team": "TEAM",
+                "claude_enterprise": "ENTERPRISE",
+                "enterprise": "ENTERPRISE"
+              }
+            }
+          ],
+          "quotas": [
+            {
+              "kind": "session",
+              "at": "$.five_hour",
+              "usedPercent": "utilization",
+              "resetsAt": {
+                "iso8601": "resets_at"
+              },
+              "overLimit": true,
+              "countdown": "hours",
+              "window": {
+                "hours": 5
+              }
+            },
+            {
+              "kind": "weekly",
+              "at": "$.seven_day",
+              "usedPercent": "utilization",
+              "resetsAt": {
+                "iso8601": "resets_at"
+              },
+              "overLimit": true,
+              "countdown": "hours",
+              "window": {
+                "days": 7
+              }
+            },
+            {
+              "kind": "model",
+              "name": "sonnet",
+              "at": "$.seven_day_sonnet",
+              "usedPercent": "utilization",
+              "resetsAt": {
+                "iso8601": "resets_at"
+              },
+              "overLimit": true,
+              "countdown": "hours",
+              "window": {
+                "days": 7
+              }
+            },
+            {
+              "kind": "model",
+              "name": "opus",
+              "at": "$.seven_day_opus",
+              "usedPercent": "utilization",
+              "resetsAt": {
+                "iso8601": "resets_at"
+              },
+              "overLimit": true,
+              "countdown": "hours",
+              "window": {
+                "days": 7
+              }
+            },
+            {
+              "kind": "model",
+              "each": "$.limits",
+              "where": {
+                "path": "kind",
+                "equals": "weekly_scoped"
+              },
+              "name": {
+                "firstOf": ["scope.model.display_name"],
+                "firstWord": true,
+                "lowercase": true
+              },
+              "usedPercent": "percent",
+              "resetsAt": {
+                "iso8601": "resets_at"
+              },
+              "overLimit": true,
+              "countdown": "hours",
+              "unique": true,
+              "window": {
+                "days": 7
+              }
+            }
+          ],
+          "cost": [
+            {
+              "kind": "extraUsage",
+              "when": {
+                "path": "$.spend.enabled",
+                "equals": true
+              },
+              "used": {
+                "amount": "$.spend.used.amount_minor",
+                "decimals": "$.spend.used.exponent"
+              },
+              "limit": {
+                "amount": "$.spend.limit.amount_minor",
+                "decimals": "$.spend.limit.exponent"
+              }
+            },
+            {
+              "kind": "extraUsage",
+              "when": {
+                "path": "$.extra_usage.is_enabled",
+                "equals": true
+              },
+              "used": {
+                "amount": "$.extra_usage.used_credits",
+                "decimals": ["$.extra_usage.decimal_places", 2]
+              },
+              "limit": {
+                "amount": "$.extra_usage.monthly_limit",
+                "decimals": ["$.extra_usage.decimal_places", 2]
+              }
+            }
+          ]
+        }
+      },
+      "fallback": {
+        "to": "cli",
+        "enabledBySetting": "cliFallbackEnabled"
+      }
+    },
+    {
+      "kind": "apiCredits",
+      "label": "API credits",
+      "summary": "The monthly API credit of the plan's Console organization, as the Console reports it, read from ay-gateway's /v1/claude/credits",
+      "companion": true,
+      "credential": { "jsonFile": { "path": "{{setting.gatewayKeyFile}}", "token": "$.api_key" } },
+      "fetch": {
+        "http": {
+          "url": "{{setting.gatewayURL}}/v1/claude/credits?account={{setting.consoleAccount}}",
+          "headers": { "Authorization": "Bearer {{token}}", "Accept": "application/json" },
+          "timeout": 30
+        }
+      },
+      "cache": { "ttl": 300 },
+      "mapping": {
+        "script": {
+          "file": "claude-console-credits.js",
+          "values": { "account": "{{setting.consoleAccount}}" }
+        }
+      },
+      "errors": {
+        "http.401": { "sessionExpired": "The gateway refused the key in the gateway key file." },
+        "http.404": { "executionFailed": "The gateway has no /v1/claude/credits: it needs the tanguc/ay-gateway build." }
+      }
+    }
+  ],
+  "setup": {
+    "title": "See your session and weekly limits",
+    "text": "QuotaBar reads your plan's limits through Claude Code. Install it and sign in once; Claude Desktop keeps working as it is.",
+    "url": "https://claude.ai/code",
+    "button": "Set up Claude Code"
+  },
+  "usageHistory": {
+    "records": {
+      "files": "${LLM_ARCHIVE_USAGE:-~/.local/share/llm-archive/usage}/*.jsonl",
+      "format": "jsonLines",
+      "where": { "path": "$.auth_ref", "equals": "{{account.gatewayAuth#sha256.64}}" },
+      "at": "$.at",
+      "id": ["$.id"],
+      "model": "$.model",
+      "tokens": {
+        "input": "$.tokens.input",
+        "output": "$.tokens.output",
+        "cacheWrite": "$.tokens.cache_write",
+        "cacheRead": "$.tokens.cache_read"
+      }
+    },
+    "prices": { "file": "claude-prices.json" },
+    "sessionGap": 1800,
+    "otherApps": [
+      {
+        "label": "Claude Desktop",
+        "records": {
+          "files": "{{platform.appData}}/Claude/buddy-tokens.json",
+          "format": "json",
+          "at": { "field": "$.tokens-today.date", "format": "yyyy-MM-dd" },
+          "tokens": { "total": "$.tokens-today.tokens" }
+        }
+      }
+    ]
+  },
+  "accounts": {
+    "folder": {
+      "default": "${CLAUDE_CONFIG_DIR:-~/.claude}",
+      "signedInAs": {
+        "file": ["{{account.folder}}/.claude.json", "${CLAUDE_CONFIG_DIR:-~}/.claude.json"],
+        "id": "$.oauthAccount.emailAddress",
+        "email": "$.oauthAccount.emailAddress",
+        "organization": "$.oauthAccount.displayName",
+        "billingType": "$.oauthAccount.billingType",
+        "organizationType": "$.oauthAccount.organizationType",
+        "rateLimitTier": "$.oauthAccount.organizationRateLimitTier"
+      },
+      "notSignedIn": "No Claude login found in this folder. Run `CLAUDE_CONFIG_DIR=<folder> claude` and sign in, then choose the folder again."
+    },
+    "signIn": { "args": ["auth", "login", "--claudeai"] },
+    "cli": {
+      "environment": {
+        "set": { "CLAUDE_CONFIG_DIR": "{{account.folder}}" },
+        "unset": [
+          "CLAUDE_CODE_OAUTH_TOKEN",
+          "ANTHROPIC_API_KEY",
+          "ANTHROPIC_AUTH_TOKEN",
+          "ANTHROPIC_PROFILE",
+          "CLAUDE_CODE_USE_BEDROCK",
+          "CLAUDE_CODE_USE_VERTEX",
+          "CLAUDE_CODE_USE_FOUNDRY"
+        ]
+      }
+    }
+  },
+  "settings": [
+    {
+      "id": "consoleAccount",
+      "label": "Claude Console account (the gateway's claude-console name)",
+      "scope": "account",
+      "for": ["apiCredits"],
+      "kind": { "text": { "pattern": "^[A-Za-z0-9._-]*$" } }
+    },
+    {
+      "id": "gatewayURL",
+      "label": "ay-gateway",
+      "default": "http://127.0.0.1:8317",
+      "for": ["gateway", "apiCredits"],
+      "kind": { "text": { "pattern": "^https?://.+[^/]$" } }
+    },
+    {
+      "id": "gatewayKeyFile",
+      "label": "Gateway key file (JSON with the client key at $.api_key)",
+      "default": "~/.config/aybar/gateway.json",
+      "for": ["gateway", "apiCredits"],
+      "kind": "path"
+    }
+  ]
+}

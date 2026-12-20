@@ -1,0 +1,335 @@
+import Charts
+import SwiftUI
+import Domain
+
+/// *DAILY USAGE — LAST 30 DAYS* — a login's usage history as a chart: one
+/// bar a day, with two choices — what is counted (cost, tokens or cache)
+/// and how the bars split (by kind, or by model, from the day's lines).
+/// Hovering a bar shows its day, named by model when split by model.
+/// Everything it says, `Days` answers.
+struct UsageHistoryChartView: View {
+    let days: Days
+    @State private var count: Days.Unit
+    @State private var split: Split
+    @State private var selectedDate: Date?
+
+    @Environment(\.appTheme) private var theme
+
+    init(days: Days) {
+        self.days = days
+        _count = State(initialValue: days.defaultUnit)
+        _split = State(initialValue: .kind)
+    }
+
+    /// How the bars split — by model only when the log names models.
+    enum Split: String, CaseIterable, Identifiable {
+        case kind = "by kind"
+        case models = "by model"
+
+        var id: String { rawValue }
+    }
+
+    /// The count on show — the chosen one, unless it is no longer offered.
+    private var shownCount: Days.Unit {
+        counts.contains(count) ? count : days.defaultUnit
+    }
+
+    /// The split on show — the chosen one, unless it is no longer offered.
+    private var shownSplit: Split {
+        split == .models && !days.hasModels ? .kind : split
+    }
+
+    private var countSelection: Binding<Days.Unit> {
+        Binding(get: { shownCount }, set: { count = $0 })
+    }
+
+    private var splitSelection: Binding<Split> {
+        Binding(get: { shownSplit }, set: { split = $0 })
+    }
+
+    /// What is counted — the units `Days` offers, cost only when a day holds one.
+    private var counts: [Days.Unit] { days.units }
+
+    private var splits: [Split] { days.hasModels ? Split.allCases : [.kind] }
+
+    /// One stacked part of one day's bar.
+    private struct Segment: Identifiable {
+        let date: Date
+        let kind: String
+        let value: Double
+        var id: String { "\(date.timeIntervalSince1970)-\(kind)" }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            header
+            HStack(spacing: 4) {
+                if theme.isOutlined {
+                    InkSegmentedPicker(title: "Count", options: counts, selection: countSelection, label: \.label)
+                    if days.hasModels {
+                        InkSegmentedPicker(title: "Split", options: splits, selection: splitSelection, label: \.rawValue)
+                    }
+                } else {
+                    ForEach(counts) { choice in
+                        chip(choice, selection: countSelection, shown: shownCount)
+                    }
+                    if days.hasModels {
+                        ForEach(splits) { choice in
+                            chip(choice, selection: splitSelection, shown: shownSplit)
+                        }
+                    }
+                }
+                Spacer(minLength: 0)
+                legend
+            }
+            chart
+                .frame(height: 110)
+            if shownSplit == .models {
+                modelsList
+            }
+        }
+        .padding(12)
+        .background(
+            ZStack {
+                RoundedRectangle(cornerRadius: theme.cardCornerRadius)
+                    .fill(theme.cardGradient).themeShadow(theme)
+                RoundedRectangle(cornerRadius: theme.cardCornerRadius)
+                    .stroke(theme.glassBorder, lineWidth: theme.cardBorderWidth)
+            }
+        )
+        .themeRivets()
+    }
+
+    // MARK: - Header
+
+    private var header: some View {
+        HStack(alignment: .firstTextBaseline) {
+            HStack(spacing: 5) {
+                Image(systemName: "chart.bar.fill")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(colors[0])
+                Text("DAILY USAGE — LAST 30 DAYS")
+                    .font(theme.font(size: 8, weight: .medium))
+                    .foregroundStyle(theme.textSecondary)
+                    .tracking(0.3)
+            }
+            Spacer(minLength: 4)
+            VStack(alignment: .trailing, spacing: 1) {
+                Text(headline)
+                    .font(theme.displayFont(size: 13))
+                    .foregroundStyle(theme.textPrimary)
+                Text(caption)
+                    .font(theme.font(size: 8, weight: .medium))
+                    .foregroundStyle(theme.textTertiary)
+            }
+        }
+    }
+
+    private func chip<T: Identifiable & Equatable>(_ choice: T, selection: Binding<T>, shown: T) -> some View where T.ID == String {
+        let isOn = shown == choice
+        return Button {
+            withAnimation(.easeInOut(duration: 0.2)) { selection.wrappedValue = choice }
+        } label: {
+            Text(choice.id)
+                .font(theme.font(size: 9, weight: isOn ? .bold : .medium))
+                .foregroundStyle(isOn ? theme.textPrimary : theme.textTertiary)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .background(theme.controlShape.fill(isOn ? theme.progressTrack : Color.clear))
+                .overlay(theme.controlShape.stroke(theme.glassBorder, lineWidth: isOn ? 0 : 1))
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// The colours' names, when a bar has more than one part. Models keep
+    /// their names in the list under the chart.
+    @ViewBuilder
+    private var legend: some View {
+        if shownSplit != .models, kinds.count > 1 {
+            HStack(spacing: 8) {
+                ForEach(Array(zip(kinds, colors)), id: \.0) { kind, color in
+                    HStack(spacing: 3) {
+                        Circle().fill(color).frame(width: 5, height: 5)
+                        Text(kind)
+                            .font(theme.font(size: 8, weight: .medium))
+                            .foregroundStyle(theme.textTertiary)
+                    }
+                }
+            }
+        }
+    }
+
+    private var selectedDay: DailyUsageStat? {
+        guard let selectedDate else { return nil }
+        return days.stats.first { Calendar.current.isDate($0.date, inSameDayAs: selectedDate) }
+    }
+
+    /// The hovered day's value, else the thirty-day total — in the unit on
+    /// show, which `Days` answers.
+    private var headline: String {
+        if let day = selectedDay { return unit(days.value(of: day, in: shownCount)) }
+        return unit(days.total(in: shownCount))
+    }
+
+    private var caption: String {
+        selectedDay?.formattedDate ?? "30-day total"
+    }
+
+    /// The value in the unit on show — money when cost, tokens otherwise.
+    private func unit(_ value: Double) -> String {
+        UsageFormat.value(value, in: shownCount)
+    }
+
+    // MARK: - Chart
+
+    /// The models the days name, and the unnamed line when a day holds one.
+    private var modelKinds: [String] {
+        let unnamed = days.stats.contains { $0.lines.contains { $0.model.isEmpty } }
+        return unnamed ? days.models + [""] : days.models
+    }
+
+    private var kinds: [String] {
+        switch shownSplit {
+        case .models: modelKinds
+        case .kind:
+            switch shownCount {
+            case .cost: ["Cost"]
+            case .tokens: ["Input", "Output"]
+            case .cache: ["Cache write", "Cache read"]
+            }
+        }
+    }
+
+    private var colors: [Color] {
+        switch shownSplit {
+        case .models: modelColors
+        case .kind:
+            switch shownCount {
+            case .cost: [.yellow]
+            case .tokens: [.green, .mint]
+            case .cache: [.blue, .cyan]
+            }
+        }
+    }
+
+    /// The models' colours — hues far apart, cycled when the log names more
+    /// models than the palette holds. The unnamed line is grey.
+    private var modelColors: [Color] {
+        modelKinds.map { ModelColors.color(of: $0, in: days) }
+    }
+
+    /// The colour the chart gives `model` — its place among the days' models.
+    private func color(of model: String) -> Color {
+        ModelColors.color(of: model, in: days)
+    }
+
+    private var segments: [Segment] {
+        days.stats.flatMap { day -> [Segment] in
+            switch shownSplit {
+            case .models:
+                day.lines.map { Segment(date: day.date, kind: $0.model, value: $0.spend.value(in: shownCount)) }
+            case .kind:
+                switch shownCount {
+                case .cost:
+                    [Segment(date: day.date, kind: "Cost", value: NSDecimalNumber(decimal: day.totalCost).doubleValue)]
+                case .tokens:
+                    [Segment(date: day.date, kind: "Input", value: Double(day.inputTokens)),
+                     Segment(date: day.date, kind: "Output", value: Double(day.outputTokens))]
+                case .cache:
+                    [Segment(date: day.date, kind: "Cache write", value: Double(day.cacheCreationTokens)),
+                     Segment(date: day.date, kind: "Cache read", value: Double(day.cacheReadTokens))]
+                }
+            }
+        }
+    }
+
+    private var chart: some View {
+        Chart(segments) { segment in
+            BarMark(
+                x: .value("Day", segment.date, unit: .day),
+                y: .value(shownCount.label, segment.value)
+            )
+            .foregroundStyle(by: .value("Kind", segment.kind))
+            .opacity(selectedDate == nil || Calendar.current.isDate(segment.date, inSameDayAs: selectedDate!) ? 1 : 0.35)
+        }
+        .chartForegroundStyleScale(domain: kinds, range: colors)
+        .chartLegend(.hidden)
+        .chartXSelection(value: $selectedDate)
+        .chartXAxis {
+            AxisMarks(values: .stride(by: .day, count: 7)) { _ in
+                AxisValueLabel(format: .dateTime.month(.abbreviated).day(), centered: true)
+                    .font(theme.font(size: 7))
+                    .foregroundStyle(theme.textTertiary)
+            }
+        }
+        .chartYAxis {
+            AxisMarks(position: .trailing, values: .automatic(desiredCount: 3)) { value in
+                AxisGridLine().foregroundStyle(theme.progressTrack)
+                AxisValueLabel {
+                    if let amount = value.as(Double.self) {
+                        Text(UsageFormat.value(amount, in: shownCount, whole: true))
+                            .font(theme.font(size: 7))
+                            .foregroundStyle(theme.textTertiary)
+                    }
+                }
+            }
+        }
+        .animation(.easeInOut(duration: 0.25), value: shownCount)
+        .animation(.easeInOut(duration: 0.25), value: shownSplit)
+    }
+
+    // MARK: - Formatting
+
+    /// The models' colour key and parts, wrapped — a log may name several.
+    /// Always shown, so hovering a day never makes the card taller: the
+    /// thirty-day parts, or the hovered day's, in the same rows.
+    private var modelsList: some View {
+        let lines = selectedDay.map { days.lines(in: shownCount, on: $0) } ?? days.lines(in: shownCount)
+        return LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 8)], alignment: .leading, spacing: 4) {
+            ForEach(lines, id: \.model) { line in
+                HStack(spacing: 4) {
+                    Circle().fill(color(of: line.model)).frame(width: 5, height: 5)
+                    Text(ModelUsageLine.displayName(line.model))
+                        .font(theme.font(size: 9, weight: .medium))
+                        .foregroundStyle(theme.textSecondary)
+                        .lineLimit(1)
+                    Text(unit(line.spend.value(in: shownCount)))
+                        .font(theme.font(size: 9, weight: .semibold))
+                        .foregroundStyle(theme.textPrimary)
+                }
+            }
+        }
+        .padding(.top, 2)
+    }
+}
+
+/// A unit's name on a chip and on the chart's axis — the page's words, not
+/// the kernel's.
+// Local (Teon) change: under SwiftPM (scripts/build-spm-app.sh) Quotas shares this
+// package, where `@retroactive` is an error; the Tuist build keeps it.
+#if SWIFT_PACKAGE
+extension Days.Unit: Identifiable {}
+#else
+extension Days.Unit: @retroactive Identifiable {}
+#endif
+
+extension Days.Unit {
+    var label: String {
+        switch self {
+        case .cost: "Cost"
+        case .tokens: "Tokens"
+        case .cache: "Cache"
+        }
+    }
+
+    /// The word under a card's total — what the number is.
+    var caption: String {
+        switch self {
+        case .cost: "spent"
+        case .tokens: "tokens"
+        case .cache: "cache tokens"
+        }
+    }
+
+    public var id: String { label }
+}

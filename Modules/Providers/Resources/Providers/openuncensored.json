@@ -1,0 +1,67 @@
+{
+  "profile": {
+    "id": "openuncensored",
+    "name": "OpenUncensored",
+    "links": { "dashboard": "https://openuncensored.com/credits" },
+    "look": {
+      "symbol": "lock.open.fill",
+      "color": { "light": [0.85, 0.28, 0.35], "dark": [0.96, 0.4, 0.46] },
+      "gradientEnd": { "light": [0.6, 0.16, 0.26], "dark": [0.78, 0.26, 0.36] }
+    }
+  },
+  "enabledByDefault": false,
+  "order": 146,
+  "settings": [
+    { "id": "apiKey", "label": "API key", "kind": "secret", "scope": "account" },
+    { "id": "authEnvVar", "label": "Environment variable", "default": "OPENUNCENSORED_API_KEY" },
+    { "id": "keyFile", "label": "Key file (JSON with the key at $.api_key)", "default": "~/.config/aybar/openuncensored.json" }
+  ],
+  "defaultDataSource": "api",
+  "dataSources": [
+    {
+      "kind": "api",
+      "label": "API",
+      "summary": "Reads the prepaid credit left, the balance and the usage not yet charged.",
+      "credential": { "firstOf": [
+        { "environment": "{{setting.authEnvVar}}" },
+        { "jsonFile": { "path": "{{setting.keyFile}}", "token": "$.api_key" } },
+        { "setting": "apiKey" }
+      ] },
+      "fetch": {
+        "http": {
+          "url": "https://api.openuncensored.com/v1/credits",
+          "headers": { "Authorization": "Bearer {{token}}", "Accept": "application/json" },
+          "timeout": 8
+        }
+      },
+      "mapping": {
+        "json": {
+          "quotas": [ { "kind": "model", "name": "Credits", "left": { "money": "$.data.remaining_usd", "currency": "USD" } } ],
+          "notes": [
+            { "label": "Balance", "value": "$.data.balance_usd", "unit": "USD", "round": 2 },
+            { "label": "Pending usage", "value": "$.data.pending_usage_usd", "unit": "USD", "round": 2 }
+          ],
+          "whenEmpty": { "otherwise": "Invalid or missing credits" },
+          "notAnObject": "Invalid credits response"
+        }
+      }
+    }
+  ],
+  "usageHistory": {
+    "records": {
+      "files": "${LLM_ARCHIVE_USAGE:-~/.local/share/llm-archive/usage}/*.jsonl",
+      "format": "jsonLines",
+      "where": { "path": "$.base_url", "equals": "https://api.openuncensored.com/v1" },
+      "at": "$.at",
+      "id": ["$.id"],
+      "model": "$.model",
+      "tokens": {
+        "input": "$.tokens.input",
+        "output": "$.tokens.output",
+        "cacheWrite": "$.tokens.cache_write",
+        "cacheRead": "$.tokens.cache_read"
+      }
+    },
+    "sessionGap": 1800
+  }
+}

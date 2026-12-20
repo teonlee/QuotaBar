@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- aybar app icon: a young bull's horns and brow over three rising usage bars.
+       macOS icon grid: 824 px rounded square centered on a 1024 canvas.
+       render: rsvg-convert -w <size> -h <size> aybar.svg -o out.png -->
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="#F2A33A"/>
+  <g fill="#18202D">
+    <g transform="translate(0 10)">
+      <!-- left horn: from the brow outward, then up to a pointed tip -->
+      <path d="M 430 404 C 330 404 250 384 214 304 C 196 262 198 214 226 160
+               C 236 222 252 270 290 300 C 330 330 380 334 430 330 Z"/>
+      <!-- right horn: the left one mirrored -->
+      <path d="M 594 404 C 694 404 774 384 810 304 C 828 262 826 214 798 160
+               C 788 222 772 270 734 300 C 694 330 644 334 594 330 Z"/>
+      <!-- brow -->
+      <path d="M 410 312 Q 512 290 614 312 L 600 420 Q 512 446 424 420 Z"/>
+    </g>
+    <rect x="262" y="656" width="124" height="150" rx="20"/>
+    <rect x="450" y="566" width="124" height="240" rx="20"/>
+    <rect x="638" y="476" width="124" height="330" rx="20"/>
+  </g>
+</svg>

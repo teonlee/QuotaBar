@@ -1,0 +1,6 @@
+node_modules/
+.cloudflare/
+# Copied from ../docs by `npm run assets`; docs/ is the single source.
+public/screenshots/
+public/sponsors/
+public/app-icon.png
