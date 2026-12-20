@@ -118,6 +118,7 @@ Max 20x was renamed Ultra (support.claude.com/en/articles/17728952); Max is now 
 
 ## Credentials
 
+- QuotaBar's stored session check also visits plain and added Claude logins while background usage polling is off. It uses the same five-minute expiry skew and leaves a Keychain item alone if unattended access is refused.
 - Lookup order: `~/.claude/.credentials.json` → Keychain `Claude Code-credentials` → `CLAUDE_CODE_OAUTH_TOKEN`. A setup-token has only the `user:inference` scope, so it comes last. It has no refresh token, so a 401/403 with it isn't retried.
 - The Keychain is read through `/usr/bin/security find-generic-password -w`, not `SecItemCopyMatching`. The item was created by Claude Code, which has a different code signature, so `SecItemCopyMatching` prompts on every access and "Always Allow" doesn't survive an AyBar rebuild. The Apple-signed `security` tool doesn't prompt (#94).
 - **macOS 26 hex quirk**: `security -w` returns any password containing a byte outside printable ASCII as lowercase hex. Pretty-printed JSON has newlines, which is enough to trigger it. AyBar writes compact JSON, and decodes all-hex payloads when reading (valid JSON starts with `{`, which isn't a hex digit) (#255).

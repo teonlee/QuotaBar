@@ -3,19 +3,8 @@ import DataSources
 import Providers
 import Foundation
 
-/// One cell of a Live Activity metrics row, for example "5h 42%".
-///
-/// The gateway renders up to six of these side by side where the tile's body
-/// line would otherwise go, which is what makes a metrics tile the right shape
-/// for several quota windows at once.
+/// One reading in the account row shared by the two Notify tiles.
 public struct NotifyMetric: Sendable, Equatable, Hashable {
-    /// Which provider and window this cell stands for.
-    ///
-    /// AyBar's own record of the row rather than part of the content: the
-    /// gateway is never told about it, and it is what lets a window that stops
-    /// reporting keep its place.
-    public let slot: NotifySlot
-
     public let label: String
     public let value: String
     public let unit: String?
@@ -24,7 +13,6 @@ public struct NotifyMetric: Sendable, Equatable, Hashable {
     /// Fails only when the label or value is empty after cleaning, because the
     /// gateway requires both. Everything else shortens or drops.
     public init?(
-        slot: NotifySlot,
         label: String,
         value: String,
         unit: String? = nil,
@@ -34,7 +22,6 @@ public struct NotifyMetric: Sendable, Equatable, Hashable {
               let value = NotifyLimits.text(value, maximum: NotifyLimits.metricValueLength) else {
             return nil
         }
-        self.slot = slot
         self.label = label
         self.value = value
         self.unit = NotifyLimits.text(unit, maximum: NotifyLimits.metricUnitLength)

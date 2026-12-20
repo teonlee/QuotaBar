@@ -17,9 +17,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 - A read that times out or loses its connection is asked once more before the provider shows *Couldn't connect*. A write is never sent twice.
 
 ### Fixed
+- Notify!'s Live Activity and Home Screen widget show each reporting account once in lineup order, so multiple windows and duplicate logins no longer crowd out other accounts.
 - Compact menu bar labels stay legible on light and dark backgrounds. Background refresh also keeps pinned providers such as Grok up to date. ([GOD-204](https://linear.app/issue/GOD-204))
 
 ### Added
+- Claude and Codex sessions renew when due while QuotaBar runs, including saved added accounts and when background quota refresh is off. → [docs](README.md#several-logins-per-provider)
 - Use the Setup Wizard to connect providers and add, reorder, or remove compact menu bar slots. → [docs](docs/features/app/setup-wizard/design.md) ([GOD-204](https://linear.app/issue/GOD-204))
 - **Claude through the gateway**: a Gateway mode reads each login's 5-hour and weekly limits from ay-gateway's `/v1/claude/usage` with the gateway's own login, so AyBar has no Claude token to renew. AyBar's own login is the fallback when the gateway can't answer. → [docs](https://github.com/tanguc/aybar/blob/main/docs/providers/claude/README.md#through-the-gateway)
 - **OpenUncensored**: the prepaid credit left in dollars, with the balance and the usage not yet charged, read from its credits API with a key from an environment variable, a key file or the Keychain. Off until turned on. → [docs](https://github.com/tanguc/aybar/blob/main/docs/providers/openuncensored/README.md)

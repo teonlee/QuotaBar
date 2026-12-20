@@ -11,7 +11,6 @@ struct CLIRefresher: CredentialRefreshing {
     let directory: @Sendable () -> URL?
 
     var retryStatuses: [Int] { [401] }
-    var writesBack: Bool { false }
 
     func isDue(_ credential: Credential) -> Bool { false }
 

@@ -198,6 +198,7 @@
         },
         "refresh": {
           "oauth2": {
+            "keepalive": true,
             "tokenURL": "https://auth.openai.com/oauth/token",
             "clientId": "app_EMoamEEZ73f0CkXaXp7hrann",
             "every": 691200,

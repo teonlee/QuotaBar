@@ -45,6 +45,22 @@ struct OAuth2RefresherTests {
     // MARK: - isDue
 
     @Test
+    func `should wait until a stored session is older than its eight-day renewal interval`() {
+        let age: TimeInterval = 8 * 24 * 60 * 60
+        let refresher = OAuth2Refresher(
+            refresh: OAuth2Refresh(tokenURL: "https://example.test/renew", clientId: "fixture", every: age, keepalive: true),
+            network: MockNetworkClient(),
+            now: { Self.now }
+        )
+        let dates = ISO8601DateFormatter()
+        let fresh = Credential(["refreshToken": "fixture", "refreshedAt": dates.string(from: Self.now.addingTimeInterval(-age + 1))])
+        let due = Credential(["refreshToken": "fixture", "refreshedAt": dates.string(from: Self.now.addingTimeInterval(-age - 1))])
+
+        #expect(!refresher.isDue(fresh))
+        #expect(refresher.isDue(due))
+    }
+
+    @Test
     func `should renew a login whose token has expired`() {
         #expect(refresher().isDue(credential(expiresIn: -3600)) == true)
     }

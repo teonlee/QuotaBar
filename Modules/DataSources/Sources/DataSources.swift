@@ -136,7 +136,8 @@ public enum DataSources {
             loginShell: loginShell,
             environment: environment,
             homeDirectory: homeDirectory,
-            now: now
+            now: now,
+            renewals: CredentialRenewals()
         )
     }
 
@@ -154,7 +155,8 @@ public enum DataSources {
         loginShell: (@Sendable (String) -> String?)? = nil,
         environment: @escaping @Sendable (String) -> String?,
         homeDirectory: URL,
-        now: @escaping @Sendable () -> Date
+        now: @escaping @Sendable () -> Date,
+        renewals: CredentialRenewals = .shared
     ) -> DataSource {
         let pathsEnvironment = pathEnvironment(platform: platform, homeDirectory: homeDirectory, environment: environment)
         let fetcher = fetcher(definition.fetch, providerId: providerId, platform: platform, network: network,
@@ -192,6 +194,7 @@ public enum DataSources {
             definition: definition,
             providerId: providerId,
             credentials: lookup.map { readers.reader(for: $0) },
+            storedCredentials: lookup.flatMap { readers.storedReader(for: $0) },
             refresher: refresher,
             fetcher: fetcher,
             mapper: mapper,
@@ -208,7 +211,8 @@ public enum DataSources {
             requiredFiles: definition.requiresFiles.map {
                 Paths.expand($0, homeDirectory: homeDirectory, environment: pathsEnvironment)
             },
-            now: now
+            now: now,
+            renewals: renewals
         )
     }
 
@@ -329,6 +333,21 @@ public enum DataSources {
                 // A refresh nested inside `firstOf` is refreshed by the outer
                 // data source only; reading still works.
                 return reader(for: base)
+            }
+        }
+
+        /// An unattended visit may read only writable credential stores.
+        func storedReader(for lookup: CredentialLookup) -> (any CredentialFinding)? {
+            switch lookup {
+            case .jsonFile(let file):
+                return JSONFileReader(file: file, homeDirectory: homeDirectory, environment: pathEnvironment, unattended: true)
+            case .keychain(let item):
+                guard item.encoding == nil, let keychain = platform.keychain else { return nil }
+                return KeychainReader(item: item, keychain: keychain, unattended: true)
+            case .firstOf(let lookups):
+                return FirstOfReader(readers: lookups.compactMap { storedReader(for: $0) })
+            default:
+                return nil
             }
         }
 

@@ -54,7 +54,7 @@ struct KeychainItemTests {
         refreshed["token"] = "new-token"
         refreshed["expiresAt"] = "2000"
 
-        found.save?(refreshed)
+        _ = found.save?(refreshed)
 
         #expect(keychain.saves == [.init(service: "Some-credentials", account: nil)])
         #expect(keychain.all.count == 1)
@@ -73,7 +73,7 @@ struct KeychainItemTests {
         var refreshed = found.credential
         refreshed["token"] = "new"
 
-        found.save?(refreshed)
+        _ = found.save?(refreshed)
 
         #expect(keychain.saves.isEmpty)
     }

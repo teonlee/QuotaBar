@@ -44,7 +44,7 @@ struct CredentialRecordTests {
         #expect(found.credential["issuer"] == "https://auth.acme.test")
 
         found.credential["token"] = "renewed"
-        found.save?(found.credential)
+        _ = found.save?(found.credential)
 
         let written = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: [String: Any]]
         #expect(written?["only"]?["key"] as? String == "renewed")
@@ -59,7 +59,7 @@ struct CredentialRecordTests {
 
         found.credential["token"] = "renewed"
         found.credential["refreshToken"] = "r-c2"
-        found.save?(found.credential)
+        _ = found.save?(found.credential)
 
         let written = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: [String: Any]])
         #expect(written["c"]?["key"] as? String == "renewed")

@@ -70,6 +70,7 @@ struct AyBarApp: App {
     /// Publishes quota state to a linked Notify! device. Comes up and goes down
     /// with `notify.enabled`; does nothing until a device is linked.
     private let notifyDriver: NotifyPublishDriver
+    private let sessionKeepalive: SessionKeepalive
     /// *WEEKLY RECAP*'s ranges across the lineup, read by the All page.
     private let recaps: Recaps
 
@@ -180,6 +181,8 @@ struct AyBarApp: App {
             statusPolicy: { AppSettings.shared.statusPolicy }
         )
         self.monitor = monitor
+        sessionKeepalive = SessionKeepalive(providers: monitor.providers)
+        sessionKeepalive.start()
         // *In use*: every product whose definition declares it — chosen by the
         // definition, never by a provider's name (CANONICAL §2.1).
         let products = providers

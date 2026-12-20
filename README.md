@@ -76,6 +76,18 @@ Claude, Codex, Gemini, Copilot, Cursor and 30+ more providers, with multiple acc
 
 ---
 
+## 👥 Several logins per provider
+
+QuotaBar checks saved Claude and Codex sessions shortly after launch and about
+every 45 minutes while it runs, even when background quota refresh is off.
+It renews credentials when their provider's existing rule says they are due,
+including saved plain and added logins in the background.
+
+The [Notify! Live Activity and Home Screen widget](docs/features/alerting/notify/README.md)
+show one limiting quota per reporting account, up to six in lineup order.
+
+---
+
 ## ⬇ Download & Install
 
 1. Download **`QuotaBar-v1.0.0-macOS-arm64.zip`** from the [latest GitHub Release](https://github.com/teonlee/QuotaBar/releases/latest).

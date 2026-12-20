@@ -154,6 +154,7 @@ no longer exist.
 
 ## Token Refresh
 
+- QuotaBar checks stored plain and added Codex sessions independently of usage polling. It applies the same eight-day rule to each login's own file without starting Codex.
 - **Trigger**: `last_refresh` is null OR older than 8 days
 - **Endpoint**: `POST https://auth.openai.com/oauth/token`
 - **Content-Type**: `application/x-www-form-urlencoded`

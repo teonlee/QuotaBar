@@ -1,6 +1,8 @@
 #if os(macOS)
 import Diagnostics
 import Foundation
+import LocalAuthentication
+import Security
 
 /// The Mac's secret store: its Keychain, asked through the `security` tool.
 /// A password is answered as `security -w` prints it; with no account, a save
@@ -30,6 +32,47 @@ struct SecurityKeychain: KeychainItems {
 
     func save(_ password: String, service: String, account: String?) -> Bool {
         run(["add-generic-password", "-U", "-s", service, "-a", account ?? NSUserName(), "-w", password]).status == 0
+    }
+
+    func unattendedPassword(service: String, account: String?) -> String? {
+        let context = LAContext()
+        context.interactionNotAllowed = true
+        return unattendedItem(service: service, account: account, context: context).flatMap {
+            String(data: $0.password, encoding: .utf8)
+        }
+    }
+
+    func replaceUnattendedPassword(_ password: String, matching expected: String, service: String, account: String?) -> Bool {
+        let context = LAContext()
+        context.interactionNotAllowed = true
+        guard let item = unattendedItem(service: service, account: account, context: context),
+              item.password == Data(expected.utf8) else { return false }
+        let query = [kSecMatchItemList as String: [item.reference], kSecUseAuthenticationContext as String: context] as [String: Any]
+        let changes = [kSecValueData as String: Data(password.utf8)]
+        return SecItemUpdate(query as CFDictionary, changes as CFDictionary) == errSecSuccess
+    }
+
+    private func unattendedItem(service: String, account: String?, context: LAContext) -> (password: Data, reference: Data)? {
+        var query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecReturnPersistentRef as String: true,
+            kSecMatchLimit as String: kSecMatchLimitAll,
+            kSecUseAuthenticationContext as String: context,
+        ]
+        if let account { query[kSecAttrAccount as String] = account }
+        var result: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
+              let references = result as? [Data], references.count == 1,
+              let reference = references.first else { return nil }
+        let read: [String: Any] = [
+            kSecMatchItemList as String: [reference],
+            kSecReturnData as String: true,
+            kSecUseAuthenticationContext as String: context,
+        ]
+        guard SecItemCopyMatching(read as CFDictionary, &result) == errSecSuccess,
+              let password = result as? Data else { return nil }
+        return (password, reference)
     }
 
     /// The real `/usr/bin/security`, run synchronously with both pipes drained.

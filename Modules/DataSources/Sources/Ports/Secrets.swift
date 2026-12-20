@@ -17,6 +17,21 @@ public protocol KeychainItems: Sendable {
     /// Writes `password` over the item `password(service:account:)` reads for
     /// the same name, or makes it. Answers whether it was kept.
     func save(_ password: String, service: String, account: String?) -> Bool
+
+    /// Keeps the background task from opening an access prompt.
+    func unattendedPassword(service: String, account: String?) -> String?
+    func replaceUnattendedPassword(_ password: String, matching expected: String, service: String, account: String?) -> Bool
+}
+
+public extension KeychainItems {
+    func unattendedPassword(service: String, account: String?) -> String? { nil }
+    func replaceUnattendedPassword(_ password: String, matching expected: String, service: String, account: String?) -> Bool { false }
+
+    /// Replaces an existing item only if it still holds the password read.
+    func replacePassword(_ password: String, matching expected: String, service: String, account: String?) -> Bool {
+        guard self.password(service: service, account: account) == expected else { return false }
+        return save(password, service: service, account: account)
+    }
 }
 
 /// What an OS answers about the key an Electron app seals values with

@@ -9,7 +9,7 @@ import Sparkle
 /// The main menu content view with adaptive theme support via AppThemeProvider.
 /// Uses the pluggable theme system for consistent styling across all themes.
 /// fork: the accounts table's columns. Each column is as wide as its widest
-/// cell, header included, at the person's text size: nothing truncates.
+/// cell, header included, at the person's text size. Account names use the remaining space.
 private enum AccountTable {
     static let session = 0, week = 1, reset = 2
     static let bar: CGFloat = 54
@@ -982,7 +982,6 @@ struct MenuContentView: View {
                         .frame(width: 7, height: 7)
                     Text(name)
                         .lineLimit(1)
-                        .fixedSize()
                     Spacer(minLength: 4)
                     if showsSession { sessionCell(usage).accountColumn(AccountTable.session, accountColumnWidths) }
                     if showsWeek {

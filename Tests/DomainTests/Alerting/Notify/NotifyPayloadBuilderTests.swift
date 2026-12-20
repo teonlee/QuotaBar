@@ -16,6 +16,9 @@ struct NotifyPayloadBuilderTests {
         _ percentRemaining: Double,
         provider: String = "claude",
         name: String = "Claude",
+        product: String? = nil,
+        identity: String? = nil,
+        accountLabel: String? = nil,
         quotaType: QuotaType = .session,
         resetsAt: Date? = nil,
         dollarRemaining: Decimal? = nil,
@@ -24,6 +27,9 @@ struct NotifyPayloadBuilderTests {
         NotifyQuotaReading(
             providerId: provider,
             providerName: name,
+            productId: product,
+            accountIdentity: identity,
+            accountLabel: accountLabel,
             quota: UsageQuota(
                 percentRemaining: percentRemaining,
                 quotaType: quotaType,
@@ -34,15 +40,6 @@ struct NotifyPayloadBuilderTests {
                 dollarRemaining: dollarRemaining
             )
         )
-    }
-
-    /// The cells the tile showed last time, as the driver remembers them.
-    private func slot(
-        _ provider: String,
-        _ quotaKey: String,
-        _ windowLabel: String
-    ) -> NotifySlot {
-        NotifySlot(providerId: provider, quotaKey: quotaKey, windowLabel: windowLabel)
     }
 
     // MARK: - Nothing to say
@@ -71,324 +68,75 @@ struct NotifyPayloadBuilderTests {
         // When
         let payload = builder.payload(readings: readings)
 
-        // Then the critical window sets the color and takes the first cell
         #expect(payload.tile?.tintHex == criticalTint)
-        #expect(payload.tile?.metrics.first?.label == "Gemini 5h")
+        #expect(payload.tile?.metrics.map(\.label) == ["Claude", "Codex", "Gemini"])
     }
 
-    // MARK: - Ordering
-
     @Test
-    func `should order windows of the same status by how little is left`() {
+    func `should show each reporting account once in lineup order`() {
         let payload = builder.payload(readings: [
-            reading(40, quotaType: .session),
-            reading(30, quotaType: .weekly),
+            reading(80, identity: "work@example.test"),
+            reading(20, identity: "work@example.test", quotaType: .weekly),
+            reading(90, provider: "claude.alt", product: "claude", identity: "WORK@example.test"),
+            reading(60, provider: "codex", name: "Codex", identity: "home@example.test"),
+            reading(35, provider: "codex.alt", name: "Codex", product: "codex", identity: "work@example.test"),
+            reading(75, provider: "deepseek", name: "DeepSeek"),
+            reading(90, provider: "grok", name: "Grok"),
         ])
 
-        #expect(payload.tile?.metrics.map(\.value) == ["30", "40"])
-        #expect(payload.tile?.tintHex == warningTint)
+        #expect(payload.tile?.metrics.map(\.label) == ["Claude", "Codex home", "Codex work", "DeepSeek", "Grok"])
+        #expect(payload.tile?.metrics.map(\.value) == ["20", "60", "35", "75", "90"])
+        #expect(payload.tile == payload.screenTile)
     }
 
     @Test
-    func `should order windows with as much left by provider name`() {
-        let payload = builder.payload(readings: [
-            reading(30, provider: "zai", name: "Z.ai"),
-            reading(30, provider: "claude", name: "Claude"),
+    func `should keep the account order and labels as its limiting window changes`() {
+        let second = reading(35, provider: "claude.alt", product: "claude", accountLabel: "work")
+        let earlier = builder.payload(readings: [
+            reading(5), reading(75, quotaType: .weekly), second,
+        ])
+        let later = builder.payload(readings: [
+            reading(75), reading(40, quotaType: .weekly), second,
         ])
 
-        #expect(payload.tile?.metrics.map(\.label) == ["Claude 5h", "Z.ai 5h"])
+        #expect(earlier.tile?.metrics.map(\.label) == ["Claude", "Claude work"])
+        #expect(later.tile?.metrics.map(\.label) == earlier.tile?.metrics.map(\.label))
+        #expect(later.tile?.metrics.map(\.value) == ["40", "35"])
     }
 
     @Test
-    func `should order one provider's equal windows session before weekly`() {
-        let payload = builder.payload(readings: [
-            reading(30, quotaType: .weekly),
-            reading(30, quotaType: .session),
-        ])
-
-        #expect(payload.tile?.metrics.map(\.label) == ["5h", "7d"])
-    }
-
-    @Test
-    func `should send the same tile whatever order the quotas arrive in`() {
-        // The driver drops a payload identical to the last one, so an unstable
-        // order would mean republishing forever.
+    func `should keep labels distinct when names and short identifiers collide`() throws {
+        let name = String(repeating: "Long product ", count: 30)
+        let sharedLocalPart = String(repeating: "x", count: 32)
         let readings = [
-            reading(30, quotaType: .session),
-            reading(30, quotaType: .weekly),
-            reading(30, provider: "codex", name: "Codex"),
-            reading(8, provider: "gemini", name: "Gemini"),
-            reading(72, provider: "zai", name: "Z.ai", quotaType: .weekly),
+            reading(30, name: name, identity: "\(sharedLocalPart)@one.example"),
+            reading(31, provider: "claude.other", name: name, product: "claude", identity: "\(sharedLocalPart)@two.example"),
+            reading(32, provider: "different", name: name),
         ]
-
-        let first = builder.payload(readings: readings.shuffled())
-        let second = builder.payload(readings: readings.shuffled())
-
-        #expect(first == second)
-        #expect(first.tile?.metrics.map(\.label) == [
-            "Gemini 5h", "Claude 5h", "Claude 7d", "Codex 5h", "Z.ai 7d",
-        ])
-    }
-
-    @Test
-    func `should show only the six lowest windows on the tile`() {
-        // Six is the gateway's ceiling, and more than six is unreadable on a
-        // Lock Screen anyway.
-        let readings = [
-            reading(4, quotaType: .session),
-            reading(12, quotaType: .weekly),
-            reading(23, quotaType: .modelSpecific("opus")),
-            reading(31, provider: "codex", name: "Codex", quotaType: .session),
-            reading(38, provider: "codex", name: "Codex", quotaType: .weekly),
-            reading(46, provider: "codex", name: "Codex", quotaType: .modelSpecific("gpt-5")),
-            reading(57, provider: "gemini", name: "Gemini", quotaType: .session),
-            reading(68, provider: "gemini", name: "Gemini", quotaType: .weekly),
-            reading(79, provider: "gemini", name: "Gemini", quotaType: .modelSpecific("pro")),
-        ]
-
         let payload = builder.payload(readings: readings)
+        let labels = try #require(payload.tile?.metrics.map(\.label))
 
-        #expect(payload.tile?.metrics.count == 6)
-        #expect(payload.tile?.metrics.first?.value == "4")
-        #expect(payload.tile?.metrics.last?.value == "46")
-    }
-
-    // MARK: - Labels
-
-    @Test
-    func `should label windows without the provider name when one provider reports them all`() {
-        let payload = builder.payload(readings: [
-            reading(70, quotaType: .session),
-            reading(80, quotaType: .weekly),
-        ])
-
-        #expect(payload.tile?.metrics.map(\.label) == ["5h", "7d"])
+        #expect(Set(labels).count == 3)
+        #expect(labels.allSatisfy { !$0.contains("@") && $0.count <= NotifyLimits.metricLabelLength })
+        #expect((payload.tile?.body?.count ?? 0) <= NotifyLimits.bodyLength)
+        #expect(payload == builder.payload(readings: readings))
     }
 
     @Test
-    func `should name the provider beside each window when several providers report`() {
-        let payload = builder.payload(readings: [
-            reading(70, provider: "claude", name: "Claude"),
-            reading(80, provider: "codex", name: "Codex"),
-        ])
-
-        #expect(payload.tile?.metrics.map(\.label) == ["Claude 5h", "Codex 5h"])
-    }
-
-    @Test
-    func `should keep naming the provider when only one of them fits on the row`() {
-        // Six Claude windows and a Codex window with more left than any of
-        // them, so the row holds the six Claude ones. The name still belongs
-        // on every cell, because the row is not the only thing AyBar knows
-        // about.
-        let readings = [
-            reading(70, provider: "claude", name: "Claude", quotaType: .session),
-            reading(69, provider: "claude", name: "Claude", quotaType: .weekly),
-            reading(68, provider: "claude", name: "Claude", quotaType: .modelSpecific("opus")),
-            reading(67, provider: "claude", name: "Claude", quotaType: .modelSpecific("sonnet")),
-            reading(66, provider: "claude", name: "Claude", quotaType: .timeLimit("Monthly")),
-            reading(65, provider: "claude", name: "Claude", quotaType: .timeLimit("Weekly")),
-            reading(90, provider: "codex", name: "Codex", quotaType: .session),
-        ]
-
-        let payload = builder.payload(readings: readings)
-
-        #expect(payload.tile?.metrics.count == 6)
-        #expect(payload.tile?.metrics.allSatisfy { $0.label.hasPrefix("Claude ") } == true)
-    }
-
-    @Test
-    func `should label a window with its stated length, and with its name when the length is unknown`() {
-        let payload = builder.payload(readings: [
-            reading(70, provider: "claude", name: "Claude", quotaType: .weekly),
-            reading(60, provider: "muse", name: "Muse", quotaType: .session, statesWindow: false),
-        ])
-
-        #expect(Set(payload.tile?.metrics.map(\.label) ?? []) == ["Claude 7d", "Muse Session"])
-    }
-
-    // MARK: - The row's arrangement
-
-    @Test
-    func `should leave the row a ranking until the reader asks for fixed positions`() {
-        // The default row is a ranking, and the ranking is the old behaviour.
-        let payload = builder.payload(readings: [
-            reading(80, provider: "codex", name: "Codex", quotaType: .weekly),
-            reading(8, provider: "claude", name: "Claude", quotaType: .session),
-        ])
-
-        #expect(payload.tile?.metrics.map(\.label) == ["Claude 5h", "Codex 7d"])
-    }
-
-    @Test
-    func `should keep a quota where it is when the numbers change`() {
-        // Given a fixed row
-        let before = builder.payload(
-            readings: [
-                reading(80, provider: "claude", name: "Claude", quotaType: .session),
-                reading(40, provider: "claude", name: "Claude", quotaType: .weekly),
-                reading(70, provider: "codex", name: "Codex", quotaType: .session),
-                reading(30, provider: "codex", name: "Codex", quotaType: .weekly),
-            ],
-            tileOrder: .fixed
-        )
-
-        // When one of them falls a long way
-        let after = builder.payload(
-            readings: [
-                reading(3, provider: "claude", name: "Claude", quotaType: .session),
-                reading(40, provider: "claude", name: "Claude", quotaType: .weekly),
-                reading(70, provider: "codex", name: "Codex", quotaType: .session),
-                reading(30, provider: "codex", name: "Codex", quotaType: .weekly),
-            ],
-            tileOrder: .fixed
-        )
-
-        // Then the row did not move, and the worst quota still leads the tile
-        #expect(before.tile?.metrics.map(\.label) == [
-            "Claude 5h", "Claude 7d", "Codex 5h", "Codex 7d",
-        ])
-        #expect(after.tile?.metrics.map(\.label) == before.tile?.metrics.map(\.label))
-        #expect(after.tile?.tintHex == criticalTint)
-        #expect(after.tile?.progress == 3)
-    }
-
-    @Test
-    func `should put a provider's short-term window before its weekly one`() {
-        let payload = builder.payload(
-            readings: [
-                reading(70, provider: "claude", name: "Claude", quotaType: .weekly),
-                reading(70, provider: "claude", name: "Claude", quotaType: .session),
-                reading(70, provider: "codex", name: "Codex", quotaType: .session),
-            ],
-            tileOrder: .fixed
-        )
-
-        #expect(payload.tile?.metrics.map(\.label) == ["Claude 5h", "Claude 7d", "Codex 5h"])
-    }
-
-    @Test
-    func `should keep each provider's windows together`() {
-        let payload = builder.payload(
-            readings: [
-                reading(70, provider: "claude", name: "Claude", quotaType: .session),
-                reading(70, provider: "codex", name: "Codex", quotaType: .session),
-                reading(70, provider: "claude", name: "Claude", quotaType: .weekly),
-                reading(70, provider: "codex", name: "Codex", quotaType: .weekly),
-            ],
-            tileOrder: .fixed
-        )
-
-        #expect(payload.tile?.metrics.map(\.label) == [
-            "Claude 5h", "Claude 7d", "Codex 5h", "Codex 7d",
-        ])
-    }
-
-    @Test
-    func `should keep each provider's windows together when two providers share a name`() {
-        let payload = builder.payload(
-            readings: [
-                reading(70, provider: "codex-work", name: "Codex", quotaType: .session),
-                reading(70, provider: "codex-home", name: "Codex", quotaType: .session),
-                reading(70, provider: "codex-work", name: "Codex", quotaType: .weekly),
-                reading(70, provider: "codex-home", name: "Codex", quotaType: .weekly),
-            ],
-            tileOrder: .fixed
-        )
-
-        #expect(payload.tile?.metrics.map(\.slot.providerId) == [
-            "codex-home", "codex-home", "codex-work", "codex-work",
-        ])
-        #expect(payload.tile?.metrics.map(\.label) == [
-            "Codex 5h", "Codex 7d", "Codex 5h", "Codex 7d",
-        ])
-    }
-
-    @Test
-    func `should show the first six cells of a fixed row`() {
-        let readings = (0..<4).flatMap { index in
-            [
-                reading(70, provider: "p\(index)", name: "P\(index)", quotaType: .session),
-                reading(70, provider: "p\(index)", name: "P\(index)", quotaType: .weekly),
+    func `should keep the first six accounts and let an omitted quota set the accent`() throws {
+        let readings = (1...8).flatMap { index in
+            let id = "example.\(index)"
+            return [
+                reading(55, provider: id, name: "Example", product: "example"),
+                reading(index == 8 ? 3 : 45, provider: id, name: "Example", product: "example", quotaType: .weekly),
             ]
         }
+        let tile = try #require(builder.payload(readings: readings).tile)
 
-        let payload = builder.payload(readings: readings, tileOrder: .fixed)
-
-        #expect(payload.tile?.metrics.count == 6)
-        #expect(payload.tile?.metrics.map(\.label) == [
-            "P0 5h", "P0 7d", "P1 5h", "P1 7d", "P2 5h", "P2 7d",
-        ])
-    }
-
-    @Test
-    func `should leave an empty cell where a window stopped reporting`() {
-        // Given a row that showed a weekly window last time
-        let previous = [slot("claude", "session", "5h"), slot("claude", "weekly", "7d")]
-
-        // When the weekly window stops reporting
-        let payload = builder.payload(
-            readings: [
-                reading(70, provider: "claude", name: "Claude", quotaType: .session),
-                reading(70, provider: "codex", name: "Codex", quotaType: .session),
-            ],
-            tileOrder: .fixed,
-            previousSlots: previous
-        )
-
-        // Then the cell keeps its place, empty
-        #expect(payload.tile?.metrics.map(\.label) == ["Claude 5h", "Claude 7d", "Codex 5h"])
-        #expect(payload.tile?.metrics.map(\.value) == ["70", "—", "70"])
-    }
-
-    @Test
-    func `should drop the empty cell when its provider stops reporting`() {
-        // Given a row that showed a weekly window last time
-        let previous = [slot("claude", "weekly", "7d")]
-
-        // When that provider stops reporting altogether
-        let payload = builder.payload(
-            readings: [
-                reading(70, provider: "codex", name: "Codex", quotaType: .session),
-                reading(70, provider: "gemini", name: "Gemini", quotaType: .session),
-            ],
-            tileOrder: .fixed,
-            previousSlots: previous
-        )
-
-        // Then the cell goes with it rather than standing empty forever
-        #expect(payload.tile?.metrics.map(\.label) == ["Codex 5h", "Gemini 5h"])
-    }
-
-    @Test
-    func `should fill the empty cell again when the window comes back`() {
-        let previous = [slot("claude", "session", "5h"), slot("claude", "weekly", "7d")]
-
-        let payload = builder.payload(
-            readings: [
-                reading(70, provider: "claude", name: "Claude", quotaType: .session),
-                reading(40, provider: "claude", name: "Claude", quotaType: .weekly),
-            ],
-            tileOrder: .fixed,
-            previousSlots: previous
-        )
-
-        #expect(payload.tile?.metrics.map(\.value) == ["70", "40"])
-    }
-
-    @Test
-    func `should not let an empty cell take the place of a reading`() {
-        // Given a full row and a window of one of its providers that went away
-        let previous = [slot("p0", "weekly", "7d")]
-        let readings = (0..<6).map { index in
-            reading(70, provider: "p\(index)", name: "P\(index)", quotaType: .session)
-        }
-
-        let payload = builder.payload(readings: readings, tileOrder: .fixed, previousSlots: previous)
-
-        // Then every cell is still a reading
-        #expect(payload.tile?.metrics.count == 6)
-        #expect(payload.tile?.metrics.allSatisfy { $0.value == "70" } == true)
+        #expect(tile.metrics.map(\.label) == (1...6).map { "Example \($0)" })
+        #expect(tile.metrics.map(\.value) == Array(repeating: "45", count: 6))
+        #expect(tile.tintHex == criticalTint)
+        #expect(tile.progress == 3)
     }
 
     // MARK: - The bar

@@ -3,19 +3,23 @@ import DataSources
 import Providers
 import Foundation
 
-/// One provider's quota window, paired with the provider's display name.
-///
-/// The App layer reads these off `QuotaMonitor`; the payload builder needs the
-/// name for a metric label and must not reach into `Account`, which is main
-/// actor isolated.
+/// A quota window and the lineup account that reports it.
 public struct NotifyQuotaReading: Sendable, Equatable {
+    /// The lineup id used by the widget gauge selection.
     public let providerId: String
     public let providerName: String
+    public let productId: String
+    public let accountIdentity: String?
+    public let accountLabel: String?
     public let quota: UsageQuota
 
-    public init(providerId: String, providerName: String, quota: UsageQuota) {
+    public init(providerId: String, providerName: String, productId: String? = nil,
+                accountIdentity: String? = nil, accountLabel: String? = nil, quota: UsageQuota) {
         self.providerId = providerId
         self.providerName = providerName
+        self.productId = productId ?? providerId
+        self.accountIdentity = accountIdentity
+        self.accountLabel = accountLabel
         self.quota = quota
     }
 }

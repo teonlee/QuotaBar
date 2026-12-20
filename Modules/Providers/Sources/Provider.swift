@@ -159,8 +159,15 @@ public final class Provider {
         let revision = configuration.revision
         if let made = bound[account.id], made.revision == revision { return made.sources }
         do {
-            let sources = try configuration.sources(for: account.values, isDefault: account.isDefault)
+            var sources = try configuration.sources(for: account.values, isDefault: account.isDefault)
                 .map { makeDataSource($0, account.id) }
+            if sources.contains(where: \.keepsSessionAlive) {
+                let values = account.isDefault ? configuration.defaultAccountValues : account.values
+                let scope = values[ProviderDefinition.Accounts.folderValue].map { folder in
+                    URL(fileURLWithPath: DataSources.expandPath(folder)).resolvingSymlinksInPath().path
+                } ?? account.id
+                sources = sources.map { $0.sharingSession("\(id):\(scope)") }
+            }
             bound[account.id] = (revision, sources)
             return sources
         } catch {

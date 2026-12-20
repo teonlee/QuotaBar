@@ -13,11 +13,10 @@ struct OAuth2Refresher: CredentialRefreshing {
     let now: @Sendable () -> Date
 
     var retryStatuses: [Int] { refresh.onStatus }
-    var writesBack: Bool { true }
 
     /// Never without a refresh token: there is nothing to trade.
     func isDue(_ credential: Credential) -> Bool {
-        guard credential["refreshToken"] != nil else { return false }
+        guard let token = credential["refreshToken"], !token.isEmpty else { return false }
         if let expiry = refresh.dueWhen {
             guard let raw = credential[expiry.expiresAt], let expiresAt = Self.instant(raw, unit: expiry.unit) else {
                 return expiry.missingIsDue
@@ -71,9 +70,14 @@ struct OAuth2Refresher: CredentialRefreshing {
         }
 
         if http.statusCode == 400 || http.statusCode == 401 {
-            let code = Self.errorCode(in: data)
-            AppLog.probes.error("Token refresh refused (HTTP \(http.statusCode), \(code ?? "no code"))")
+            AppLog.probes.error("Token refresh refused (HTTP \(http.statusCode))")
             throw UsageError.sessionExpired(hint: refresh.hint)
+        }
+        if http.statusCode == 429 {
+            let instant = now()
+            let wait = HTTPFetcher.retryAfter(http.value(forHTTPHeaderField: "Retry-After"), now: instant)
+                ?? HTTPFetcher.defaultRetryAfter
+            throw UsageError.rateLimited(retryAt: instant.addingTimeInterval(wait))
         }
         guard (200..<300).contains(http.statusCode) else {
             throw UsageError.executionFailed("Token refresh failed: HTTP \(http.statusCode)")
@@ -90,10 +94,11 @@ struct OAuth2Refresher: CredentialRefreshing {
         if let newRefreshToken = body["refresh_token"] as? String, !newRefreshToken.isEmpty {
             renewed["refreshToken"] = newRefreshToken
         }
-        if let idToken = body["id_token"] as? String {
+        if let idToken = body["id_token"] as? String, !idToken.isEmpty {
             renewed["idToken"] = idToken
         }
-        if let expiry = refresh.dueWhen, let expiresIn = JSONPath.number(body["expires_in"]) {
+        if let expiry = refresh.dueWhen, let expiresIn = JSONPath.number(body["expires_in"]),
+           expiresIn.isFinite, expiresIn > 0, expiresIn < Double(Int32.max) {
             let expiresAt = now().timeIntervalSince1970 + expiresIn
             renewed[expiry.expiresAt] = switch expiry.unit {
             case .seconds: String(Int64(expiresAt))
@@ -133,14 +138,6 @@ struct OAuth2Refresher: CredentialRefreshing {
             "\(name)=\(value.addingPercentEncoding(withAllowedCharacters: allowed) ?? value)"
         }
         return Data(encoded.joined(separator: "&").utf8)
-    }
-
-    /// `{"error": {"code": …}}`, `{"error": "…"}` or `{"code": …}`.
-    static func errorCode(in data: Data) -> String? {
-        guard let body = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return nil }
-        if let error = body["error"] as? [String: Any], let code = error["code"] as? String { return code }
-        if let error = body["error"] as? String { return error }
-        return body["code"] as? String
     }
 
     static func parseDate(_ text: String) -> Date? {

@@ -35,7 +35,7 @@ Three surfaces, each switchable independently once the feature itself is on, and
 
 That last part is the premise rather than a coincidence, and it is what makes the third surface nearly free. The gateway derives the Home Screen widget's content contract from the same module its Live Activity uses: same fields, same caps, same merge rules, same validation messages, so any body that would start a Live Activity is already a valid Home Screen widget body. AyBar builds the tile once, as one `NotifyTile` that `NotifyPayloadBuilder` hands to both surfaces, and `NotifyGatewayClient` encodes it through the same `tileBody` for both routes. Building it twice would only produce two things that were meant to be identical and one day were not, which on a phone reads as two different pictures of one quota.
 
-**The metrics Live Activity** is the dense one. It carries the title `AyBar`, a progress bar, a compact reset countdown where a timer would sit, and a row of up to six quota windows, each with its own label, value, unit and color. Six is the gateway's ceiling and also about the point at which a Lock Screen row stops being readable, so the two limits agree.
+**The metrics Live Activity** is the dense one. It carries the title `QuotaBar`, a progress bar, a compact reset countdown where a timer would sit, and a row of up to six reporting accounts, each with its own label, value, unit and color. Six is the gateway's ceiling and also about the point at which a Lock Screen row stops being readable, so the two limits agree.
 
 **The Home Screen widget** carries that same tile, and differs in when the user meets it. A Live Activity appears while something is happening and goes away when it stops; a Home Screen widget stays where it was placed and always shows the latest thing stored for it. So the tile answers "what is my quota right now" to somebody whose phone is already lit, and the Home Screen widget answers "what was my quota when I last looked", to somebody who went looking. Neither is a substitute for the other, which is why both are on by default and either can be switched off alone.
 
@@ -43,29 +43,40 @@ The Home Screen widget is also the newest surface on Notify!'s side, and that sh
 
 **The Lock Screen widget** is the glanceable one, and the only surface with a shape of its own. Its gauge is a single chosen quota: a headline value, a unit, a quieter second line naming the provider and the window, and a `progress` the gateway draws as a bar on the rectangular widget and as a ring on the circular one. The gauge shows whichever quota needs attention most until the user picks a specific one.
 
-Five rules shape what all of that actually says, and all five live in `NotifyPayloadBuilder`:
+The app reads the Monitor's lineup and passes each account's product id,
+lineup id, available sign-in identity and quota windows to
+`NotifyPayloadBuilder`. The builder owns account grouping, cell selection
+and presentation. The gateway sends the resulting tile for both metrics
+surfaces through the existing encoder.
 
-- **Percentages are remaining, not used.** A 42% quota publishes `progress: 42`. Every other AyBar surface reads that way, and a full ring meaning a full quota is the only intuitive mapping a gauge has.
-- **The worst quota leads.** Readings sort by status severity, then by how little is left. The headline is the first one, and the tile takes its tint, its bar and its countdown from it.
-- **The row's arrangement is the reader's choice.** Worst first is the default, and a fixed arrangement is one setting away. Both arrangements keep the same headline.
-- **Labels drop the provider name when they can.** A tile covering one provider reads `5h 7d`, not `Claude 5h Claude 7d`. The name comes back as soon as a second provider is on show.
-- **Ordering is fully deterministic**, down to a name and quota-key tiebreak. Two payloads built from the same readings must compare equal, or the driver would republish forever.
+```text
+Monitor lineup → Notify readings → NotifyPayloadBuilder → shared tile → Live Activity
+                                                        │            → Home Screen widget
+                                                        └─ gauge     → Lock Screen widget
+```
 
-Money based quotas have no percentage to draw. Their value is the formatted balance with no unit, and the tile's bar falls through to the worst quota that *does* have a percentage, rather than vanishing whenever a credit balance happens to be the headline.
+- **One cell per account.** Merge rows with the same product and a known
+  matching sign-in identity. Compare email identities case-insensitively.
+  Distinct product ids and unknown identities retain their own cells. An
+  account's position comes from its first reporting occurrence in the lineup.
+- **Show the account's limiting quota.** Of its available windows, choose
+  by status severity and then by how little is left. Use deterministic
+  tie-breaks. Percentages are remaining and credit balances keep their units.
+- **Use lineup order.** Show the first six distinct reporting accounts.
+  Accounts without reported quotas and previously published windows occupy
+  no cells. The old tile-order preference no longer controls the row.
+- **Keep labels distinct at the gateway limit.** Use a product tag and a
+  short account identifier where needed. Fit the tag and identifier into
+  24 characters before encoding, resolving collisions deterministically.
+  Sign-in identity is an input to deduplication and never appears in full.
+- **Keep the headline useful.** Tint, reset countdown and headline follow
+  the worst quota across the reporting lineup, including accounts beyond
+  the six-cell cap. Tile progress uses the worst percentage-based quota
+  when the headline is a credit balance. The Lock Screen widget retains
+  its individually selectable single-window gauge.
 
-### The row's arrangement
-
-The row of six windows is one flat strip. The gateway draws `metrics` side by side where the body line would go, and it has no notion of a row, a column or a grid, so there is no way to ask it for one provider per line with a short-term quota on the left and a weekly one on the right. What can be arranged is the *order* of the six cells, and that is what `notify.tileOrder` chooses between.
-
-**Worst first** is the default and stays there. The row sorts by status severity and then by how little is left, so the quota that needs attention is the first thing the eye lands on and the row is a ranking. The price is that the row is a ranking of *now* and not a map of *where things usually are*: a quota that falls below its neighbour moves past it, so a person who has learned "Codex 7d is third from the left" has to learn it again every time the numbers move.
-
-**Fixed** arranges the row the other way round: providers in name order (two that share a name, such as two logins, still each keep their windows together), and within a provider the short-term window before the weekly one, so a provider's two quotas sit together and the eye can pair them without reading every label. Nothing in the arrangement depends on a percentage, so a quota moving moves nothing else.
-
-The headline does not change with the arrangement. The tile's tint, its bar and its countdown still come from the worst quota in both, so the number that needs attention is still the one the tile is about, even when it sits in the middle of the row. That matters more than it sounds in a fixed row of more than six windows, where the row has no room for every window: the cell that fell off the end is still the one the tile is coloured and barred for.
-
-A window that stops reporting keeps its cell in a fixed row, as an empty one, so that the cells after it do not slide over. The cell is kept for as long as its provider reports something: a provider that stops reporting altogether has gone, and its cells go with it rather than standing empty forever. `NotifySlot` is what makes this possible. A cell is identified by its provider and its window rather than by its label, so a window that comes back with a different label is still the same cell, and the name the cell wore is remembered so an empty cell can still say which window it stands for. The driver remembers the slots of the tile it last built and hands them to the builder as the cells to keep; the builder decides which of them are still worth keeping, because only it knows the rule.
-
-The row holds six cells, the gateway's ceiling, so a fixed arrangement of more than six windows shows the first six of the arrangement and the rest never appear. A live reading never loses its cell to an empty one: the empty cells take what is left over.
+The published row depends on current lineup data. Equal readings and
+selections produce equal payloads.
 
 ### Publish cadence
 
@@ -106,7 +117,7 @@ The three surfaces are written independently, each addressed by its own stored h
 
 Every other network call AyBar makes fetches a quota from the provider that owns it. This one is the first that sends AyBar's own state outward, to a service that is neither the user's machine nor a provider they already have an account with, so it is worth being explicit.
 
-- **What leaves the machine:** provider names, quota window labels, remaining percentages or credit balances, and reset countdowns. No prompts, no repository names, no file paths, no session content.
+- **What leaves the machine:** provider names, short account labels, quota window labels, remaining percentages or credit balances, and reset countdowns. No prompts, no repository names, no file paths, no session content.
 - **Where it goes:** `push.getnotifyapp.com`, a third party service, and from there to the user's own phone.
 - **Off by default.** `NotifyConstants.defaultEnabled` is `false` and stays false until the user links a device. A feature that talks to someone else's server cannot ship enabled.
 - **The token is a secret.** It goes to the Keychain-backed credential store under `CredentialKey.notifyDeviceToken` and never to `~/.aybar/settings.json`. It is never logged, and neither is the device id above debug level, which never reaches the log file on disk.
@@ -247,7 +258,6 @@ Settings keys, all under `notify.*` in `~/.aybar/settings.json`:
 | `notify.widgetEnabled` | Whether the gauge is published. Default `true`. |
 | `notify.screenWidgetEnabled` | Whether the Home Screen tile is published. Default `true`, because a 503 is handled as "not yet" rather than as an error, and shipping it off would mean nobody saw the surface on the day Notify! switched it on. |
 | `notify.gauge.providerId`, `notify.gauge.quotaKey` | Which quota the gauge shows. Both empty means automatic. |
-| `notify.tileOrder` | How the tile's row is arranged: `worstFirst` (the default) or `fixed`. |
 | `notify.activityId`, `notify.widgetId`, `notify.screenWidgetId` | The handles of the Live Activity, the Lock Screen widget and the Home Screen widget AyBar created. |
 
 The device token is the exception and never appears here. It goes to the secure credential store under `CredentialKey.notifyDeviceToken`.

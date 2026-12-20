@@ -87,7 +87,6 @@ struct NotifyGatewayClientTests {
     ) throws -> NotifyMetric {
         try #require(
             NotifyMetric(
-                slot: NotifySlot(providerId: "claude", quotaKey: "session", windowLabel: label),
                 label: label,
                 value: value,
                 unit: unit,

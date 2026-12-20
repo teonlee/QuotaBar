@@ -47,7 +47,7 @@ struct CredentialManagerKeychainTests {
         let found = try #require(try reader.find())
         var refreshed = found.credential
         refreshed["token"] = "new"
-        found.save?(refreshed)
+        _ = found.save?(refreshed)
 
         #expect(try reader.find()?.credential["token"] == "new")
         #expect(Self.targets(startingWith: service) == [service + ":"])

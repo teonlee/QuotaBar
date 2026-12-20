@@ -1,3 +1,4 @@
+import Crypto
 import Diagnostics
 import Quotas
 import Foundation
@@ -13,6 +14,9 @@ public struct DataSource: Sendable {
     public let providerId: String
 
     private let credentials: (any CredentialFinding)?
+    private let storedCredentials: (any CredentialFinding)?
+    private let renewals: CredentialRenewals
+    private var sessionScope: CredentialRenewals.Key?
     private let refresher: (any CredentialRefreshing)?
     private let fetcher: any Fetching
     private let mapper: any Reading
@@ -26,17 +30,20 @@ public struct DataSource: Sendable {
         definition: DataSourceDefinition,
         providerId: String,
         credentials: (any CredentialFinding)?,
+        storedCredentials: (any CredentialFinding)? = nil,
         refresher: (any CredentialRefreshing)?,
         fetcher: any Fetching,
         mapper: any Reading,
         contextFiles: [String: JSONFileReader],
         recoveries: [String: any Recovering],
         requiredFiles: [String] = [],
-        now: @escaping @Sendable () -> Date
+        now: @escaping @Sendable () -> Date,
+        renewals: CredentialRenewals = .shared
     ) {
         self.definition = definition
         self.providerId = providerId
         self.credentials = credentials
+        self.storedCredentials = storedCredentials
         self.refresher = refresher
         self.fetcher = fetcher
         self.mapper = mapper
@@ -45,9 +52,40 @@ public struct DataSource: Sendable {
         self.requiredFiles = requiredFiles
         self.memory = UsageMemory()
         self.now = now
+        self.renewals = renewals
     }
 
     public var kind: String { definition.kind }
+
+    /// The definition offers a noninteractive, timed OAuth renewal.
+    public var keepsSessionAlive: Bool {
+        guard let oauth = refresher as? OAuth2Refresher, storedCredentials != nil else { return false }
+        return oauth.refresh.keepalive && (oauth.refresh.dueWhen != nil || oauth.refresh.every != nil)
+    }
+
+    /// Sources running the same login folder share a gate with its renewal.
+    /// CLI probes can rotate credentials even when they never read our lookup.
+    public func sharingSession(_ scope: String) -> DataSource {
+        var source = self
+        source.sessionScope = .session(scope)
+        return source
+    }
+
+    /// Visits only the stored credential. A missing store or a not-yet-due
+    /// credential is ordinary, and there is no usage request or CLI fallback.
+    public func renewSessionIfDue() async throws {
+        guard keepsSessionAlive, let reader = storedCredentials,
+              let oauth = refresher as? OAuth2Refresher else { return }
+        try await withSessionAccess {
+            guard let current = try reader.find(), oauth.isDue(current.credential) else { return }
+            _ = try await renewOAuth(current, reader: reader, oauth: oauth, dueOnly: true, unattended: true)
+        }
+    }
+
+    private func withSessionAccess<Value: Sendable>(_ operation: @Sendable () async throws -> Value) async throws -> Value {
+        guard let sessionScope else { return try await operation() }
+        return try await CredentialRenewals.shared.withAccess(to: [sessionScope], operation)
+    }
 
     /// How long a fetched usage is served again — also the provider's
     /// background refresh floor while this data source is active.
@@ -194,6 +232,10 @@ public struct DataSource: Sendable {
     }
 
     private func fetch() async throws -> (response: Response, credential: Credential?) {
+        try await withSessionAccess { try await fetchInSession() }
+    }
+
+    private func fetchInSession() async throws -> (response: Response, credential: Credential?) {
         for file in requiredFiles where !FileManager.default.fileExists(atPath: file) {
             // AyBar never starts a login itself (#216).
             AppLog.probes.error("\(providerId) \(kind): no \(file) — refusing to run")
@@ -212,13 +254,13 @@ public struct DataSource: Sendable {
 
         if let refresher, let current = found, refresher.isDue(current.credential) {
             do {
-                found = try await refreshed(current, by: refresher)
+                found = try await refreshed(current, by: refresher, dueOnly: true)
             } catch let error as DataSourceError {
                 if let rotated = rotated(since: current) {
                     // Another program — the CLI that owns the credential —
                     // already refreshed it. Its token is the one to use.
                     found = rotated
-                } else if error.reason.isSessionExpired {
+                } else if error.reason.isSessionExpired || error.reason.tag == "rateLimited" {
                     throw error
                 } else {
                     // A proactive refresh that fails is not fatal: the token
@@ -267,31 +309,103 @@ public struct DataSource: Sendable {
         return found
     }
 
-    /// The credential looked up again, when its token is no longer `current`'s.
+    /// The credential looked up again after another writer changed it.
     private func rotated(since current: FoundCredential) -> FoundCredential? {
         guard var fresh = try? credentials?.find(),
-              fresh.credential.token != current.credential.token else { return nil }
+              fresh.credential != current.credential,
+              isExpectedLogin(fresh.credential) else { return nil }
         AppLog.probes.info("\(providerId) \(kind): the credential changed on disk; using the new one")
         fresh.credential = registering(fresh.credential)
         return fresh
     }
 
-    /// Refreshes the token and writes it back where it was found — or, when
-    /// its owner renewed it, reads it again from there.
-    private func refreshed(_ found: FoundCredential, by refresher: any CredentialRefreshing) async throws -> FoundCredential {
-        var renewed = found
-        do {
-            renewed.credential = registering(try await refresher.refresh(found.credential))
-        } catch {
-            throw DataSourceError.wrap(error, as: .lookup)
+    /// Refreshes the token in its original store, or reads the CLI's result.
+    private func refreshed(_ found: FoundCredential, by refresher: any CredentialRefreshing,
+                           dueOnly: Bool = false) async throws -> FoundCredential {
+        guard let oauth = refresher as? OAuth2Refresher, let credentials else {
+            do {
+                _ = try await refresher.refresh(found.credential)
+                guard let reread = try lookUp() else { throw UsageError.authenticationRequired }
+                return reread
+            } catch {
+                throw DataSourceError.wrap(error, as: .lookup)
+            }
         }
-        guard refresher.writesBack else {
-            guard var reread = try? credentials?.find() else { throw DataSourceError(.lookup, .authenticationRequired) }
-            reread.credential = registering(reread.credential)
-            return reread
+        return try await renewOAuth(found, reader: credentials, oauth: oauth, dueOnly: dueOnly, unattended: false)
+    }
+
+    private func renewOAuth(_ current: FoundCredential, reader: any CredentialFinding, oauth: OAuth2Refresher,
+                            dueOnly: Bool, unattended: Bool) async throws -> FoundCredential {
+        guard let token = current.credential["refreshToken"], !token.isEmpty,
+              let location = current.location, current.save != nil else {
+            if unattended { return current }
+            throw DataSourceError(.lookup, .authenticationRequired)
         }
-        renewed.save?(renewed.credential)
-        return renewed
+
+        let grant = CredentialRenewals.Key.grant(
+            issuer: oauth.refresh.tokenURL, fingerprint: SHA256.hash(data: Data(token.utf8))
+        )
+        let coordinator = renewals
+        let keys: Set = [location, grant]
+        return try await coordinator.withAccess(to: keys) {
+            guard var fresh = try reader.find() else { throw DataSourceError(.lookup, .authenticationRequired) }
+            try checkIdentity(fresh.credential)
+            fresh.credential = registering(fresh.credential)
+            // If a CLI or another probe won the race, use that login without
+            // spending its replacement token in this attempt.
+            guard fresh.location == location, fresh.credential == current.credential else { return fresh }
+            if dueOnly, !oauth.isDue(fresh.credential) { return fresh }
+
+            if await coordinator.wasExchanged(grant, at: now()) {
+                if unattended { return fresh }
+                throw DataSourceError(.lookup, .sessionExpired(hint: oauth.refresh.hint))
+            }
+            if oauth.refresh.keepalive, let blocked = await coordinator.blocked(keys, at: now()) {
+                if unattended { return fresh }
+                throw DataSourceError(.lookup, blocked)
+            }
+
+            // The lock can have waited. Read immediately before contacting
+            // the issuer, then check again after the response, at the writer.
+            guard let before = try reader.find() else { throw DataSourceError(.lookup, .authenticationRequired) }
+            try checkIdentity(before.credential)
+            guard before.location == location, before.credential == fresh.credential else {
+                var rotated = before
+                rotated.credential = registering(rotated.credential)
+                return rotated
+            }
+            guard let save = before.save else {
+                if unattended { return fresh }
+                throw DataSourceError(.lookup, .executionFailed("Credential store is no longer writable"))
+            }
+            do {
+                let renewed = registering(try await oauth.refresh(before.credential))
+                let exchanged = renewed["refreshToken"] == before.credential["refreshToken"] ? nil : grant
+                await coordinator.succeeded(keys, exchanged: exchanged, at: now())
+
+                if save(renewed) {
+                    var saved = before
+                    saved.credential = renewed
+                    return saved
+                }
+                throw UsageError.executionFailed("Could not save refreshed credentials")
+            } catch {
+                if var rotated = try? reader.find(), rotated.credential != before.credential || rotated.location != location {
+                    try checkIdentity(rotated.credential)
+                    rotated.credential = registering(rotated.credential)
+                    return rotated
+                }
+                let failure = DataSourceError.wrap(error, as: .lookup)
+                if oauth.refresh.keepalive, !(error is CancellationError) {
+                    // A CLI sign-in supplies a new grant and can recover
+                    // straight away. A server-imposed wait still applies
+                    // to the store while that same login is rate-limited.
+                    let backoffKeys = failure.reason.tag == "rateLimited" ? keys : [grant]
+                    await coordinator.failed(backoffKeys, because: failure.reason, at: now())
+                }
+                throw failure
+            }
+        }
     }
 
     /// A worker's failure, worded by the definition.
@@ -331,7 +445,15 @@ extension UsageError {
 /// A credential found, and how to write a refreshed one back where it came from.
 struct FoundCredential: Sendable {
     var credential: Credential
-    let save: (@Sendable (Credential) -> Void)?
+    let location: CredentialRenewals.Key?
+    let save: (@Sendable (Credential) -> Bool)?
+
+    init(credential: Credential, location: CredentialRenewals.Key? = nil,
+         save: (@Sendable (Credential) -> Bool)?) {
+        self.credential = credential
+        self.location = location
+        self.save = save
+    }
 }
 
 /// What a mapping may read besides the response: the credential values it was
@@ -348,9 +470,7 @@ protocol CredentialFinding: Sendable {
 
 protocol CredentialRefreshing: Sendable {
     var retryStatuses: [Int] { get }
-    /// Whether the renewed credential is AyBar's to write back, or the
-    /// owner wrote it and it is read again.
-    var writesBack: Bool { get }
+    /// Whether the lookup says to renew ahead of a refused usage request.
     func isDue(_ credential: Credential) -> Bool
     func refresh(_ credential: Credential) async throws -> Credential
 }

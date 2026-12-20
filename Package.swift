@@ -97,6 +97,17 @@ let appTargets: [Target] = [
         ],
         path: "Sources/Infrastructure"
     ),
+    .testTarget(
+        name: "NotifyDomainTests",
+        dependencies: ["Domain"],
+        path: "Tests/DomainTests/Alerting/Notify"
+    ),
+    .testTarget(
+        name: "NotifyGatewayTests",
+        dependencies: ["Domain", "Infrastructure", mockable],
+        path: "Tests/InfrastructureTests/Alerting/Notify",
+        swiftSettings: mocking
+    ),
     .executableTarget(
         name: "AyBar",
         dependencies: [

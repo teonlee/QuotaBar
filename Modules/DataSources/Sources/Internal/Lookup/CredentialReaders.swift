@@ -26,19 +26,29 @@ struct JSONFileReader: CredentialFinding {
     let homeDirectory: URL
     let environment: @Sendable (String) -> String?
 
+    var unattended = false
+
     var url: URL {
         URL(fileURLWithPath: Paths.resolve(file.path, homeDirectory: homeDirectory, environment: environment))
     }
 
     func find() throws -> FoundCredential? {
-        guard let document = readDocument() else { return nil }
+        let location = url.resolvingSymlinksInPath()
+        guard let document = readDocument(at: location) else { return nil }
         if let record = file.record {
-            return chosen(record, in: document)
+            return chosen(record, in: document, at: location)
         }
         let values = valuesWithAlternatives(in: document)
         guard values["token"] != nil else { return nil }
-        let reader = self
-        return FoundCredential(credential: Credential(file.defaults.merging(values) { _, own in own }), save: { reader.write($0) })
+        let credential = Credential(file.defaults.merging(values) { _, own in own })
+        let key = CredentialRenewals.Key.file(location, record: nil)
+        guard canReplace(location) else { return FoundCredential(credential: credential, location: key, save: nil) }
+        return FoundCredential(credential: credential, location: key) { renewed in
+            guard url.resolvingSymlinksInPath() == location,
+                  let latest = readDocument(at: location), valuesWithAlternatives(in: latest) == values else { return false }
+            let changed = Credential(renewed.values.filter { credential[$0.key] != $0.value })
+            return save(CredentialDocument.updated(latest, with: changed, fields: file.fields), at: location)
+        }
     }
 
     /// The fields, each from the first of its paths that answers.
@@ -52,7 +62,7 @@ struct JSONFileReader: CredentialFinding {
 
     /// The record the rule picks, its values filled out with the defaults; a
     /// refreshed token is written back into that record only.
-    private func chosen(_ rule: JSONFileCredential.Record, in document: [String: Any]) -> FoundCredential? {
+    private func chosen(_ rule: JSONFileCredential.Record, in document: [String: Any], at location: URL) -> FoundCredential? {
         let candidates = document.compactMap { key, value -> (key: String, values: [String: String])? in
             guard let record = value as? [String: Any] else { return nil }
             let values = CredentialDocument.values(file.fields, in: record)
@@ -64,11 +74,17 @@ struct JSONFileReader: CredentialFinding {
             return (preferred, latest)
         }
         guard let best = candidates.max(by: { rank($0.values) < rank($1.values) }) else { return nil }
-        let reader = self
-        let key = best.key
-        let own = Set(best.values.keys)
-        return FoundCredential(credential: Credential(file.defaults.merging(best.values) { _, value in value }),
-                               save: { reader.write($0.values.filter { own.contains($0.key) || !reader.file.defaults.keys.contains($0.key) }, into: key) })
+        let credential = Credential(file.defaults.merging(best.values) { _, value in value })
+        let key = CredentialRenewals.Key.file(location, record: best.key)
+        guard canReplace(location) else { return FoundCredential(credential: credential, location: key, save: nil) }
+        return FoundCredential(credential: credential, location: key) { renewed in
+            guard url.resolvingSymlinksInPath() == location,
+                  var latest = readDocument(at: location), let record = latest[best.key] as? [String: Any],
+                  CredentialDocument.values(file.fields, in: record) == best.values else { return false }
+            let changed = Credential(renewed.values.filter { credential[$0.key] != $0.value })
+            latest[best.key] = CredentialDocument.updated(record, with: changed, fields: file.fields)
+            return save(latest, at: location)
+        }
     }
 
     /// An instant written as seconds, or as ISO 8601 with any fraction.
@@ -77,36 +93,32 @@ struct JSONFileReader: CredentialFinding {
         return ISO8601Instant.parse(text)
     }
 
-    private func write(_ values: [String: String], into key: String) {
-        guard var document = readDocument(), let record = document[key] as? [String: Any] else { return }
-        document[key] = CredentialDocument.updated(record, with: Credential(values), fields: file.fields)
-        save(document)
-    }
-
     /// The fields without requiring a token — what a context file supplies.
     func fields() -> [String: String] {
-        readDocument().map { CredentialDocument.values(file.fields, in: $0) } ?? [:]
+        readDocument(at: url).map { CredentialDocument.values(file.fields, in: $0) } ?? [:]
     }
 
-    func write(_ credential: Credential) {
-        guard let document = readDocument() else { return }
-        // A default the file lacked is never written into it.
-        let own = credential.values.filter { file.defaults[$0.key] == nil || $0.value != file.defaults[$0.key] }
-        save(CredentialDocument.updated(document, with: Credential(own), fields: file.fields))
+    private func canReplace(_ location: URL) -> Bool {
+        guard unattended else { return true }
+        let files = FileManager.default
+        return files.isWritableFile(atPath: location.path)
+            && files.isWritableFile(atPath: location.deletingLastPathComponent().path)
     }
 
-    private func save(_ updated: [String: Any]) {
+    private func save(_ updated: [String: Any], at location: URL) -> Bool {
         do {
             let data = try JSONSerialization.data(withJSONObject: updated, options: [.prettyPrinted, .sortedKeys])
-            try AtomicFile.write(data, to: url)
+            try AtomicFile.write(data, to: location)
             AppLog.credentials.info("Saved refreshed credentials to \(file.path)")
+            return true
         } catch {
             AppLog.credentials.error("Failed to save refreshed credentials to \(file.path): \(error.localizedDescription)")
+            return false
         }
     }
 
-    private func readDocument() -> [String: Any]? {
-        guard let data = try? Data(contentsOf: url) else { return nil }
+    private func readDocument(at location: URL) -> [String: Any]? {
+        guard let data = try? Data(contentsOf: location) else { return nil }
         return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
     }
 }
@@ -118,6 +130,7 @@ struct JSONFileReader: CredentialFinding {
 struct KeychainReader: CredentialFinding {
     let item: KeychainCredential
     let keychain: any KeychainItems
+    var unattended = false
     var log = AppLog.credentials
 
     /// The item's token and companions; `nil` when the item isn't there, is
@@ -125,7 +138,7 @@ struct KeychainReader: CredentialFinding {
     /// lookup's next place is tried, and a store that couldn't read one says
     /// so itself (#693).
     func find() throws -> FoundCredential? {
-        guard let stored = keychain.password(service: item.service, account: item.account) else {
+        guard let stored = storedPassword() else {
             log.debug("Keychain item '\(item.service)' not found")
             return nil
         }
@@ -143,23 +156,41 @@ struct KeychainReader: CredentialFinding {
             return nil
         }
         guard values["token"] != nil else { return nil }
-        let reader = self
-        let original = password
-        return FoundCredential(credential: Credential(values), save: { reader.write($0, over: original) })
+        let credential = Credential(values)
+        let location = CredentialRenewals.Key.keychain(service: item.service, account: item.account)
+        guard item.encoding == nil, let data = Self.decode(password),
+              (try? JSONSerialization.jsonObject(with: data)) is [String: Any] else {
+            return FoundCredential(credential: credential, location: location, save: nil)
+        }
+        return FoundCredential(credential: credential, location: location) { renewed in
+            let changed = Credential(renewed.values.filter { credential[$0.key] != $0.value })
+            return write(changed, matching: values)
+        }
     }
 
-    func write(_ credential: Credential, over password: String) {
-        // An encoded item belongs to another tool's library; never rewritten.
-        guard item.encoding == nil, let data = Self.decode(password),
-              let document = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return }
+    private func storedPassword() -> String? {
+        unattended
+            ? keychain.unattendedPassword(service: item.service, account: item.account)
+            : keychain.password(service: item.service, account: item.account)
+    }
+
+    private func write(_ credential: Credential, matching expected: [String: String]) -> Bool {
+        guard let original = storedPassword(),
+              let data = Self.decode(item.decoded(Credential.trimmed(original))),
+              let document = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              CredentialDocument.values(item.fields, in: document) == expected else { return false }
         let updated = CredentialDocument.updated(document, with: credential, fields: item.fields)
         guard let compact = try? JSONSerialization.data(withJSONObject: updated),
-              let payload = String(data: compact, encoding: .utf8) else { return }
-        if keychain.save(payload, service: item.service, account: item.account) {
+              let payload = String(data: compact, encoding: .utf8) else { return false }
+        let saved = unattended
+            ? keychain.replaceUnattendedPassword(payload, matching: original, service: item.service, account: item.account)
+            : keychain.replacePassword(payload, matching: original, service: item.service, account: item.account)
+        if saved {
             log.info("Saved refreshed credentials to Keychain item '\(item.service)'")
         } else {
-            log.error("Failed to save credentials to Keychain item '\(item.service)'")
+            log.error("Couldn't replace the original Keychain item '\(item.service)'")
         }
+        return saved
     }
 
     /// `security -w` hex-encodes a password with bytes outside printable ASCII

@@ -107,6 +107,7 @@ Monitor  ◆                                  THE ROOT — what the menu bar is 
 │       │       │   │                       jsonFile(path, fields) · keychain(service) ·
 │       │       │   │                       browserCookie(domain) — and how it stays fresh:
 │       │       │   │                       refresh: oauth2(tokenURL, clientId, every, on 401)
+│       │       │   │                       keepalive → due-only renewal when the definition opts in
 │       │       │   ├── fetch: Fetch        HOW TO GET THE BYTES — "Data fetching method". A closed sum:
 │       │       │   │                       http(request | steps) · jsonRpc(cli, handshake, call, timeout, errors) ·
 │       │       │   │                       cli(a TUI, keys) · command(args) · file(path) · script(path)
@@ -150,7 +151,7 @@ Monitor  ◆                                  THE ROOT — what the menu bar is 
 │       │       ├── values                  its account-scope settings — the Codex folder, the login's
 │       │       │                           account id; a secret as a reference. The default login's
 │       │       │                           folder is the definition's `folder.default`
-│       │       ├── isPaused                PAUSE without forgetting — no refresh, no pill, no judgement.
+│       │       ├── isPaused                PAUSE without forgetting — no usage refresh, no pill, no judgement.
 │       │       │                           Its last numbers stay, printed as *last seen*. "Remove" forgets
 │       │       ├── usage: Usage?  ◇        WHAT WE LAST SAW — survives a failed refresh; carries the
 │       │       │                           plan and organization the data source learned
@@ -474,12 +475,15 @@ definition.missingSettings           → [Setting]    Import: "Key needed"
 | one POST per alert, no retry; a redirect stays on the URL's origin; nothing that could carry the URL reaches a log or the pane | `WebhookClient` |
 | a destination's secret (Notify!'s token, a webhook's URL) is never in `settings.json` or a log — webhooks keep the rest under `alerts.webhooks`; one the Keychain refuses falls back to the app credential store, read Keychain first, and the pane says so — one copy of that rule for every destination | `DestinationSecrets` |
 | one provider per id; the order is the pane's, saved, a provider's logins together; only a provider you made can be deleted — a built-in is turned off. The Monitor never adds, deletes or orders one | `Providers` |
-| a paused account is PAUSED, not forgotten, and is out of every judgement: no refresh, no status, no badge, no alert, no menu-bar name, and no say in its product's status. What it keeps is its last numbers, printed as *last seen* — and a fetch that lands while the login is paused lands nowhere: nothing recorded, success or failure, and nothing published. The refusal is an **outcome** (`UsageError.paused`), never an empty answer dressed as usage | `Account.isPaused` |
+| a paused account is PAUSED, not forgotten, and is out of every judgement: no usage refresh, no status, no badge, no alert, no menu-bar name, and no say in its product's status. What it keeps is its last numbers, printed as *last seen* — and a fetch that lands while the login is paused lands nowhere: nothing recorded, success or failure, and nothing published. The refusal is an **outcome** (`UsageError.paused`), never an empty answer dressed as usage | `Account.isPaused` |
 | a product is off only when the person turns it off. Pausing every login of it leaves its tab, dimmed, with *Resume* — pause and the switch are two facts, and a login never leaves the popover without saying which one happened. | `Provider.isEnabled` · `QuotaMonitor.tabs` |
 | a product asked to *rest when empty* rests while its status is depleted: dimmed and labelled *RESTING*, never hidden and never switched off. Where it is (watching, resting since a moment, shown anyway) is one saved value, moved only by an observed refresh or by the person: a failed fetch neither rests nor wakes it, and *Show anyway* holds until it has had room ([design](../features/monitoring/rest-when-empty/design.md)) | `WhenEmpty.after` · `RestWhenEmpty` |
 | a product whose every login is paused reads *PAUSED*, never *NO DATA* — it stopped looking, which is not the same as having nothing to show | `ProviderBadgeState.paused` |
 | a failed refresh keeps the last usage and records the error beside it — what we saw is never erased by failing to look again | `Account.sync` |
 | at most one refresh per account is in flight | `Provider` |
+| opted-in credential keepalive visits the plain and added logins that still have stored credentials, including paused and hidden logins. A visit can renew a credential when due without fetching usage, changing account status or starting a login flow | `SessionKeepalive` · `DataSource` |
+| credential renewal checks the same store immediately before requesting a refresh and before saving, leaves another writer's rotation in place, and keeps an unsuccessful renewal out of the store. Keepalive and app-initiated probes share the renewal coordinator and its per-credential retry deadline | `DataSource` · credential store |
+| Notify's Live Activity and Home Screen tile reserve one cell per reporting account, deduplicated within its product, in lineup order up to the gateway's limit. The headline still follows the worst quota across the lineup | `NotifyPayloadBuilder` |
 | exactly one data source is active per provider; switching never loses settings the other one needs | `Provider.dataSources` |
 | a data source reads settings only through its form; it never writes settings and never reads another provider's | `DataSource` · `SettingsForm` |
 | a secret never appears in `settings.json`, a log line, an error message or a test fixture — the form holds a reference, the vault the value, and the vault falls back when the Keychain refuses an ad-hoc build; the log holds no credential however it arrived: `DataSource` registers every credential it touches, `AppLog` scrubs every line before a sink sees it | `Setting` · `SecretVault` · `DataSource` · `AppLog` |

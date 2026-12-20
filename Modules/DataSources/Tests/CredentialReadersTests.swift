@@ -57,7 +57,7 @@ struct CredentialReadersTests {
         refreshed["token"] = "refreshed-token"
         refreshed["expiresAt"] = "1800000000000"
 
-        found.save?(refreshed)
+        _ = found.save?(refreshed)
 
         #expect(keychain.saves == [.init(service: "Some-credentials", account: nil)])
         let payload = try #require(keychain.all[.init(service: "Some-credentials", account: nil)])
@@ -227,7 +227,7 @@ struct CredentialReadersTests {
         refreshed["token"] = "new"
         refreshed["expiresAt"] = "2000"
 
-        found.save?(refreshed)
+        _ = found.save?(refreshed)
 
         let saved = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: directory.appendingPathComponent("auth.json"))) as? [String: Any])
         let oauth = try #require(saved["oauth"] as? [String: Any])
@@ -261,7 +261,7 @@ struct CredentialReadersTests {
                 var renewed = found.credential
                 renewed["token"] = "t\(round)"
                 renewed["refreshToken"] = "r\(round)"
-                found.save?(renewed)
+                _ = found.save?(renewed)
                 if try reader.find()?.credential["refreshToken"] != "r\(round)" { lost.append(round) }
             }
             return lost
@@ -297,7 +297,7 @@ struct CredentialReadersTests {
         var renewed = found.credential
         renewed["refreshToken"] = "r-renewed"
 
-        found.save?(renewed)
+        _ = found.save?(renewed)
 
         #expect(try reader.find()?.credential["refreshToken"] == "r-renewed")
         #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path) == ["auth.json"])

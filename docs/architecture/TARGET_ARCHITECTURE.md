@@ -359,6 +359,26 @@ the Monitor.
 and fetches once more. An `expiredCodes` match becomes
 `sessionExpired(hint:)` with the definition's hint.
 
+**Stored session keepalive.** The app starts a separate task shortly after
+launch and checks every 45 minutes while running, including when background
+usage refresh is off. This is the credential path of a data-source definition
+that opts in and declares a timed OAuth refresh rule.
+
+```text
+App launch → SessionKeepalive → Providers.logins → opted-in DataSource
+Usage probe ─────────────────────────────────────→ shared renewal coordinator
+                                        → credential lookup → OAuth2Refresher
+                                        → guarded save to the original store
+```
+
+| Piece | Owns |
+|---|---|
+| Provider definitions | Opt-in and due rules. Claude uses access-token expiry with a five-minute skew. Codex uses eight days since `last_refresh`. |
+| `Providers.logins` | Plain and added logins from the configured folders, independently of their visibility or selected usage source. Added logins use the same account-scoped credential resolution as probes. |
+| `SessionKeepalive` | App-lifetime cadence, failure isolation and cancellation. A visit does not update usage or trigger usage observers. |
+| Data Sources | Credential-only renewal through `OAuth2Refresher.isDue` and the existing OAuth grant. Noninteractive lookups skip unavailable stores. The shared coordinator serializes app-initiated work for the same credential and backs off failures exponentially, observing any longer server retry deadline. |
+| Credential store | Recheck the resolved file or Keychain item before renewal and before write-back. Write the changed OAuth fields to that same record, preserving its other data. Another CLI process can race independently of QuotaBar, so each observed change aborts the pending refresh or write. |
+
 **Switching data source.** The card writes `<id>.probeMode`, or calls
 `provider.use(kind)`; both land on the same key, read on the next refresh.
 

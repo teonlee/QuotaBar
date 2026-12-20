@@ -359,6 +359,8 @@ public struct OAuth2Refresh: Sendable, Equatable, Codable {
     public let scopeFrom: String?
     /// Refresh when the credential's `expiresAt` is within `skew` seconds.
     public let dueWhen: Expiry?
+    /// Allow due-only renewal outside of a usage request.
+    public let keepalive: Bool
 
     public enum BodyFormat: String, Sendable, Equatable, Codable {
         case form
@@ -407,7 +409,8 @@ public struct OAuth2Refresh: Sendable, Equatable, Codable {
         bodyFormat: BodyFormat = .form,
         scope: String? = nil,
         scopeFrom: String? = nil,
-        dueWhen: Expiry? = nil
+        dueWhen: Expiry? = nil,
+        keepalive: Bool = false
     ) {
         self.tokenURL = tokenURL
         self.clientId = clientId
@@ -419,6 +422,7 @@ public struct OAuth2Refresh: Sendable, Equatable, Codable {
         self.scope = scope
         self.scopeFrom = scopeFrom
         self.dueWhen = dueWhen
+        self.keepalive = keepalive
     }
 
     public init(from decoder: Decoder) throws {
@@ -433,6 +437,7 @@ public struct OAuth2Refresh: Sendable, Equatable, Codable {
         scope = try container.decodeIfPresent(String.self, forKey: .scope)
         scopeFrom = try container.decodeIfPresent(String.self, forKey: .scopeFrom)
         dueWhen = try container.decodeIfPresent(Expiry.self, forKey: .dueWhen)
+        keepalive = try container.decodeIfPresent(Bool.self, forKey: .keepalive) ?? false
     }
 }
 
