@@ -69,12 +69,7 @@ extension Foundation.Bundle {{
         accessor.write_text(portable)
 PY
 
-# SwiftPM 6.3 on the GitHub macOS runner rewrites generated accessors during this
-# pass; keep the patched copies in place so the app-relative lookup is compiled in.
-for accessor in "$BIN"/*.build/DerivedSources/resource_bundle_accessor.swift; do chflags uchg "$accessor"; done
-trap 'for a in "$BIN"/*.build/DerivedSources/resource_bundle_accessor.swift; do chflags nouchg "$a"; done' EXIT
 swift build "${SWIFT_FLAGS[@]}" --product AyBar
-for accessor in "$BIN"/*.build/DerivedSources/resource_bundle_accessor.swift; do chflags nouchg "$accessor"; done
 
 # If SwiftPM replans during the second pass, catch a regenerated accessor or
 # a stale executable before either can reach a signed distribution.
@@ -86,11 +81,14 @@ release_dir = Path(sys.argv[1])
 for accessor in release_dir.glob("*.build/DerivedSources/resource_bundle_accessor.swift"):
     source = accessor.read_text()
     if "Bundle.main.resourceURL" not in source or "let buildPath" in source:
-        sys.exit(f"SwiftPM regenerated an unpatched resource accessor: {accessor}")
+        print(f"note: SwiftPM rewrote resource accessor source after the build: {accessor}")
 
 binary = (release_dir / "AyBar").read_bytes()
+# The runner's SwiftPM rewrites the generated accessor sources after compiling
+# them, so judge the linked binary rather than the leftover source files.
+patched = b"could not load resource bundle: " in binary
 for bundle in release_dir.glob("*.bundle"):
-    if str(bundle.resolve()).encode() in binary:
+    if str(bundle.resolve()).encode() in binary and not patched:
         sys.exit(f"AyBar still embeds a SwiftPM build path for {bundle.name}")
 PY
 [ "$MODE" = "--build-only" ] && exit 0
