@@ -52,11 +52,22 @@ public struct ShellSetup: ShellLines {
         let existing = (try? String(contentsOf: file(for: shell), encoding: .utf8)) ?? ""
         let body = commands.map { command -> String in
             let record = "$HOME/.aybar/in-use/\(command.name)"
+            // The record holds the canonical folder. Compare directory identities
+            // so a symlink to the native profile selects it too.
+            let native = command.nativeFolder.flatMap { folder -> String? in
+                guard folder.range(of: #"^~/[a-zA-Z0-9._/-]+$"#, options: .regularExpression) != nil else { return nil }
+                return "$HOME" + folder.dropFirst()
+            }
+            let keys = command.environment.filter { $0.value == "{{account.folder}}" }.keys.sorted()
             if shell == .fish {
+                let branch = native.map {
+                    let flags = keys.map { "-u " + $0 }.joined(separator: " ")
+                    return "if /bin/test \"$d\" -ef \"\($0)\"; /usr/bin/env \(flags) \(command.name) $argv; else "
+                } ?? ""
                 return """
                 function \(command.name)
                     set -l d (cat "\(record)" 2>/dev/null)
-                    if test -n "$d"
+                    \(branch)if test -n "$d"
                         \(command.assignments(folder: "$d", quoted: false)) command \(command.name) $argv
                     else
                         command \(command.name) $argv
@@ -68,10 +79,13 @@ public struct ShellSetup: ShellLines {
             // replaced, and the function runs the program it named.
             let alias = Self.alias(command.name, in: existing.removingBlock())
             let program = alias ?? "command \(command.name)"
+            let branch = native.map {
+                "if [ \"$d\" -ef \"\($0)\" ]; then (unset \(keys.joined(separator: " ")); \(program) \"$@\"); elif"
+            } ?? "if"
             return """
             \(alias == nil ? "" : "unalias \(command.name) 2>/dev/null\n")function \(command.name) {
               local d; d="$(cat "\(record)" 2>/dev/null)"
-              if [ -n "$d" ]; then \(command.assignments(folder: "$d")) \(program) "$@"; else \(program) "$@"; fi
+              \(branch) [ -n "$d" ]; then \(command.assignments(folder: "$d")) \(program) "$@"; else \(program) "$@"; fi
             }
             """
         }

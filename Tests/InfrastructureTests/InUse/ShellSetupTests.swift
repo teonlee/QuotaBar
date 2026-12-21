@@ -15,7 +15,7 @@ struct ShellSetupTests {
         home = FileManager.default.temporaryDirectory.appendingPathComponent("shell-setup-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
         setup = ShellSetup(commands: [
-            TerminalCommand(name: "claude", environment: ["CLAUDE_CONFIG_DIR": "{{account.folder}}"]),
+            TerminalCommand(name: "claude", environment: ["CLAUDE_CONFIG_DIR": "{{account.folder}}"], nativeFolder: "~/.claude"),
             TerminalCommand(name: "codex", environment: ["CODEX_HOME": "{{account.folder}}"]),
             // A second product on the same CLI: wrapped once all the same.
             TerminalCommand(name: "claude", environment: ["CLAUDE_CONFIG_DIR": "{{account.folder}}"]),
@@ -144,6 +144,15 @@ struct ShellSetupTests {
         try record("claude", "/Users/you/.claude-work")
 
         #expect(try run(shell, "claude", path: false) == "CLAUDE_CONFIG_DIR=/Users/you/.claude-work args=--version")
+    }
+
+    @Test(arguments: [LoginShell.zsh, .bash])
+    func `should clear an inherited profile when the chosen folder is the native login`(shell: LoginShell) throws {
+        try setup.install(shell)
+        try write(".claude/placeholder", "")
+        try record("claude", home.appendingPathComponent(".claude").path + "/")
+        let output = try run(shell, "claude", environment: ["CLAUDE_CONFIG_DIR": "/other"])
+        #expect(output == "CLAUDE_CONFIG_DIR= args=--version")
     }
 
     // MARK: - Helpers

@@ -65,14 +65,16 @@ extension Fetch {
     /// login only when it is pointed at the login's folder or handed its key;
     /// otherwise it answers as this Mac's login. A file, folder or database at
     /// a fixed path, and an app's server, are this Mac's.
-    func accountReads() -> Fetch? {
+    func accountReads(nativeCLI: String? = nil) -> Fetch? {
         switch self {
         case .http, .httpSteps:
             self
         case .localServer:
             nil
         case .jsonRpc, .cli, .command:
-            AccountValues.used(by: self, orToken: true) ? self : nil
+            // Explicitly unsetting the folder also selects a login.
+            (nativeCLI != nil && connection.commands.first?.first == nativeCLI)
+                || AccountValues.used(by: self, orToken: true) ? self : nil
         case .script(let call):
             !call.secrets.isEmpty || AccountValues.used(by: self, orToken: true) ? self : nil
         case .file, .directory, .sqlite, .cloudWatch:
@@ -85,13 +87,13 @@ extension DataSourceDefinition {
     /// This data source as an added login runs it: without this Mac's reads,
     /// or `nil` when its key or its fetch is only this Mac's. Context files,
     /// required files and recoveries at fixed places are left out with it.
-    func accountReads() -> DataSourceDefinition? {
+    func accountReads(nativeCLI: String? = nil) -> DataSourceDefinition? {
         var credential = self.credential
         if let lookup = self.credential {
             guard let own = lookup.accountReads() else { return nil }
             credential = own
         }
-        guard let fetch = fetch.accountReads() else { return nil }
+        guard let fetch = fetch.accountReads(nativeCLI: nativeCLI) else { return nil }
         return changing { parts in
             parts.credential = credential
             parts.fetch = fetch

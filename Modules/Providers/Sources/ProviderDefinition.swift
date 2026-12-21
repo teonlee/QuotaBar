@@ -186,13 +186,29 @@ public struct ProviderDefinition: Sendable, Equatable, Codable {
             /// Where the vendor keeps the default account's login — fills
             /// `{{account.folder}}` for it, and is never added a second time.
             public let `default`: String?
+
+            /// A saved folder that the CLI must open without a folder override.
+            public struct NativeProfile: Sendable, Equatable, Codable {
+                public let folder: String
+                public let templates: [String: String]
+            }
+            public let nativeProfile: NativeProfile?
+
+            func nativeProfile(for path: String?) -> NativeProfile? {
+                guard let nativeProfile, let path else { return nil }
+                let paths = DiskPaths()
+                return paths.canonical(path) == paths.canonical(nativeProfile.folder) ? nativeProfile : nil
+            }
+
             /// *Signed in as …* — who is signed in, read for every data source.
             public let signedInAs: SignedInAs
             /// What a folder holding no login says; the fix is the vendor's.
             public let notSignedIn: String?
 
-            public init(default folder: String? = nil, signedInAs: SignedInAs, notSignedIn: String? = nil) {
+            public init(default folder: String? = nil, signedInAs: SignedInAs, notSignedIn: String? = nil,
+                        nativeProfile: NativeProfile? = nil) {
                 self.default = folder
+                self.nativeProfile = nativeProfile
                 self.signedInAs = signedInAs
                 self.notSignedIn = notSignedIn
             }
@@ -428,11 +444,16 @@ public struct ProviderDefinition: Sendable, Equatable, Codable {
     }
 
     private func reads(for values: [String: String], signedInAs: String?) throws -> [DataSourceDefinition] {
-        try dataSources.compactMap { source -> DataSourceDefinition? in
+        let native = accounts?.folder?.nativeProfile(for: values[Accounts.folderValue])
+        var values = values
+        if let native { values[Accounts.folderValue] = native.folder }
+        let setup = accountCLI(native: native != nil)
+        return try dataSources.compactMap { source -> DataSourceDefinition? in
             var source = knowingWhoIsSignedIn(source)
-            if let cli, let setup = accounts?.cli { source = source.runningCLI(cli, with: setup) }
+            if let cli, let setup { source = source.runningCLI(cli, with: setup) }
             let named = source.unfilled(scope: "account")
-            guard var read = try source.forAccount(values) else { return nil }
+            guard var read = try source.forAccount(values, nativeCLI: native == nil ? nil : cli,
+                                                   templates: native?.templates ?? [:]) else { return nil }
             // A folder the account was given, and the data source reads, must still be there.
             read = read.requiring(folderValues.filter(named.contains).compactMap { values[$0] })
             if let signedInAs { read = read.checkingSignedIn(is: signedInAs) }
@@ -477,11 +498,23 @@ public struct ProviderDefinition: Sendable, Equatable, Codable {
         return read
     }
 
+    /// Unset even inherited folder overrides, retaining the other login exclusions.
+    private func accountCLI(native: Bool) -> CLISetup? {
+        guard let setup = accounts?.cli, native else { return accounts?.cli }
+        let environment = setup.environment
+        let folderKeys = environment.set.filter { $0.value == "{{account.folder}}" }.keys
+        return CLISetup(environment: ProcessEnvironment(
+            unset: environment.unset + folderKeys.sorted(),
+            set: environment.set.filter { !folderKeys.contains($0.key) }
+        ), args: setup.args)
+    }
+
     /// How the vendor's CLI signs in to `folder`: its login, under
     /// `accounts.cli` with the folder as the account's.
     public func signInCall(into folder: String) throws -> SignInCall? {
         guard let cli, let signIn = accounts?.signIn else { return nil }
-        let setup = try (accounts?.cli ?? CLISetup()).filled([Accounts.folderValue: folder], scope: "account")
+        let native = accounts?.folder?.nativeProfile(for: folder) != nil
+        let setup = try (accountCLI(native: native) ?? CLISetup()).filled([Accounts.folderValue: folder], scope: "account")
         return SignInCall(cli: cli, args: setup.args + signIn.args, environment: setup.environment, timeout: signIn.timeout)
     }
 

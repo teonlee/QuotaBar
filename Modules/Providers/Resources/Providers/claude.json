@@ -582,6 +582,13 @@
   "accounts": {
     "folder": {
       "default": "${CLAUDE_CONFIG_DIR:-~/.claude}",
+      "nativeProfile": {
+        "folder": "~/.claude",
+        "templates": {
+          "{{account.folder}}/.claude.json": "~/.claude.json",
+          "Claude Code-credentials-{{account.folder#sha256.8}}": "Claude Code-credentials"
+        }
+      },
       "signedInAs": {
         "file": ["{{account.folder}}/.claude.json", "${CLAUDE_CONFIG_DIR:-~}/.claude.json"],
         "id": "$.oauthAccount.emailAddress",

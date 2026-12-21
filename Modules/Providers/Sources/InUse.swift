@@ -124,7 +124,10 @@ public struct TerminalCommand: Sendable, Equatable {
     public let name: String
     public let environment: [String: String]
 
-    public init(name: String, environment: [String: String]) {
+    public let nativeFolder: String?
+
+    public init(name: String, environment: [String: String], nativeFolder: String? = nil) {
+        self.nativeFolder = nativeFolder
         self.name = name
         self.environment = environment
     }

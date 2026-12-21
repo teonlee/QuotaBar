@@ -28,6 +28,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 - **Gateway logins**: a red dot in the menu bar and a red card at the top of the dropdown when an ay-gateway login is broken, with the reason and the command that fixes it, read from the login watcher's status file. → [docs](https://github.com/tanguc/aybar/blob/main/docs/features/alerting/gateway-logins/README.md)
 - **claude-mem**: a dropdown card with claude-mem's model usage, queue, Chroma link and latencies, and its share of the gateway's requests, turning amber or red when the worker drifts, read from its local worker once a minute. → [docs](https://github.com/tanguc/aybar/blob/main/docs/features/alerting/claude-mem/README.md)
 
+## [1.1.1] - 2026-12-21
+
+### Fixed
+- Saved Claude accounts pointing to `~/.claude` now use the default Claude Code login, so usage and session renewal work without a separate profile.
+
 ## [0.1.0] - 2026-12-05
 
 First release of TosunBar, a macOS menu bar app for AI subscription usage and quotas.

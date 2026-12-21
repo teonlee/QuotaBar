@@ -87,7 +87,8 @@ public final class Provider {
         if let loginsInUse, let cli = definition.cli, definition.accounts?.signIn != nil, definition.accounts?.folder != nil,
            let set = definition.accounts?.cli?.environment.set, !set.isEmpty {
             inUse = InUse(accounts: accounts, productId: definition.id, productName: definition.profile.name,
-                          command: TerminalCommand(name: cli, environment: set),
+                          command: TerminalCommand(name: cli, environment: set,
+                                                   nativeFolder: definition.accounts?.folder?.nativeProfile?.folder),
                           record: loginsInUse, switchWhenLow: SwitchWhenLow(providerId: definition.id, settings: settings))
         }
     }

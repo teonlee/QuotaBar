@@ -72,6 +72,42 @@ struct ClaudeAccountsTests {
         #expect(me.snapshot?.sessionQuota?.percentRemaining == 80)
     }
 
+    @Test(arguments: ["~/.claude", "~/.claude/", "~/./other/../.claude/",
+                      FileManager.default.homeDirectoryForCurrentUser.path + "/.claude",
+                      FileManager.default.homeDirectoryForCurrentUser.path + "/.claude/"])
+    func `should use the native login for a saved default folder`(folder: String) throws {
+        let definition = try ProviderFactory.builtIn("claude")
+        let sources = try definition.dataSources(forAccount: ["folder": folder, "accountId": "me@example.com"])
+        for kind in ["cli", "cliCost", "api"] {
+            let source = try #require(sources.first { $0.kind == kind })
+            #expect(source.context["signedInAs"]?.path == "~/.claude.json")
+            #expect(source.identity?.equals == "me@example.com")
+            if kind == "api" {
+                guard case .refreshing(_, .oauth2(let renewal))? = source.credential else {
+                    Issue.record("Missing OAuth renewal"); continue
+                }
+                #expect(renewal.keepalive)
+                #expect(source.credential?.lookupOrder == [
+                    "~/.claude/.credentials.json", "Keychain “Claude Code-credentials”",
+                ])
+                continue
+            }
+            guard case .cli(let call) = source.fetch else { Issue.record("Expected CLI"); continue }
+            #expect(call.environment.set["CLAUDE_CONFIG_DIR"] == nil)
+            #expect(call.environment.unset.contains("CLAUDE_CONFIG_DIR"))
+            #expect(call.environment.unset.contains("CLAUDE_CODE_OAUTH_TOKEN"))
+            if kind == "cli" {
+                guard case .patchJSONFile(let path, _, _)? = source.recover["folderTrustRequired"] else {
+                    Issue.record("Missing trust recovery"); continue
+                }
+                #expect(path == "~/.claude.json")
+            }
+        }
+        let signIn = try #require(try definition.signInCall(into: folder))
+        #expect(signIn.environment.set["CLAUDE_CONFIG_DIR"] == nil)
+        #expect(signIn.environment.unset.contains("CLAUDE_CONFIG_DIR"))
+    }
+
     @Test
     func `should run the CLI for an added login in its own folder without the default login's keys`() throws {
         let sources = try ProviderFactory.builtIn("claude").dataSources(forAccount: [
@@ -82,6 +118,7 @@ struct ClaudeAccountsTests {
             let source = try #require(sources.first { $0.kind == kind })
             guard case .cli(let call) = source.fetch else { Issue.record("\(kind) is not a CLI"); continue }
             #expect(call.environment.set["CLAUDE_CONFIG_DIR"] == "/Users/me/claude-work")
+            #expect(!call.environment.unset.contains("CLAUDE_CONFIG_DIR"))
             #expect(call.environment.unset.contains("ANTHROPIC_API_KEY"))
             #expect(call.environment.unset.contains("CLAUDE_CODE_OAUTH_TOKEN"))
             #expect(source.context["signedInAs"]?.path == "/Users/me/claude-work/.claude.json")

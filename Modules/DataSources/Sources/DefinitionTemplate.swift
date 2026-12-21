@@ -14,7 +14,11 @@ extension DefinitionTemplate {
     /// by `values[name]`. Other placeholders — `{{token}}` — are left for the
     /// fetch; a name the values lack stays, and `unfilled(scope:)` reports it.
     public func filled(_ values: [String: String], scope: String) throws -> Self {
-        try Self.decoded(json().mapStrings { Placeholders.fill($0, values, scope: scope) })
+        try filled(values, scope: scope, templates: [:])
+    }
+
+    fileprivate func filled(_ values: [String: String], scope: String, templates: [String: String]) throws -> Self {
+        try Self.decoded(json().mapStrings { Placeholders.fill(templates[$0] ?? $0, values, scope: scope) })
     }
 
     /// The `{{<scope>.<name>}}` names still in the definition, sorted.
@@ -43,8 +47,12 @@ extension DataSourceDefinition {
     /// fixed path or Keychain name, browser cookies, an app's own database —
     /// are this Mac's and left out, the rest filled with the account's
     /// values. `nil` when its key or its fetch is only this Mac's.
-    public func forAccount(_ values: [String: String]) throws -> DataSourceDefinition? {
-        try accountReads()?.filled(values, scope: "account")
+    public func forAccount(_ values: [String: String], nativeCLI: String? = nil,
+                           templates: [String: String] = [:]) throws -> DataSourceDefinition? {
+        guard let own = accountReads(nativeCLI: nativeCLI) else { return nil }
+        // Select account-owned reads first. Only then substitute native paths
+        // and service names, before hashing or expanding any folder template.
+        return try own.filled(values, scope: "account", templates: templates)
     }
 }
 
