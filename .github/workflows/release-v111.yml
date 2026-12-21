@@ -35,7 +35,7 @@ jobs:
             -Xswiftc -Xcc -Xswiftc -I"$PWD/.build/checkouts/swift-subprocess/Sources/_SubprocessCShims/include"
 
       - name: Build QuotaBar.app
-        run: scripts/build-spm-app.sh --build-only
+        run: scripts/build-spm-app.sh
 
       - name: Stamp version and package
         run: |

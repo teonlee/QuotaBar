@@ -69,7 +69,12 @@ extension Foundation.Bundle {{
         accessor.write_text(portable)
 PY
 
+# SwiftPM 6.3 on the GitHub macOS runner rewrites generated accessors during this
+# pass; keep the patched copies in place so the app-relative lookup is compiled in.
+for accessor in "$BIN"/*.build/DerivedSources/resource_bundle_accessor.swift; do chflags uchg "$accessor"; done
+trap 'for a in "$BIN"/*.build/DerivedSources/resource_bundle_accessor.swift; do chflags nouchg "$a"; done' EXIT
 swift build "${SWIFT_FLAGS[@]}" --product AyBar
+for accessor in "$BIN"/*.build/DerivedSources/resource_bundle_accessor.swift; do chflags nouchg "$accessor"; done
 
 # If SwiftPM replans during the second pass, catch a regenerated accessor or
 # a stale executable before either can reach a signed distribution.
