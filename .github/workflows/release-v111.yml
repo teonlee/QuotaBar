@@ -1,0 +1,86 @@
+name: Release v1.1.1
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  AYBAR_NO_AWS: "1"
+  VERSION: "1.1.1"
+
+jobs:
+  release:
+    name: Test, build and release (SwiftPM, macOS arm64)
+    runs-on: macos-26
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Show toolchain
+        run: swift --version; xcodebuild -version || true; uname -m
+
+      - name: Run Tests
+        run: |
+          swift build -c release --package-path scripts/previews-stub
+          P="$PWD/scripts/previews-stub/.build/release/PreviewsMacros"
+          swift test \
+            -Xswiftc -load-plugin-executable -Xswiftc "$P#PreviewsMacros" \
+            -Xswiftc -Xcc -Xswiftc -fmodule-map-file="$PWD/.build/checkouts/swift-subprocess/Sources/_SubprocessCShims/include/module.modulemap" \
+            -Xswiftc -Xcc -Xswiftc -I"$PWD/.build/checkouts/swift-subprocess/Sources/_SubprocessCShims/include"
+
+      - name: Build QuotaBar.app
+        run: scripts/build-spm-app.sh --build-only
+
+      - name: Stamp version and package
+        run: |
+          APP=build/QuotaBar.app
+          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" "$APP/Contents/Info.plist"
+          codesign --force --deep --options runtime --timestamp=none \
+            --entitlements Sources/App/entitlements.plist -s - "$APP"
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist")" = "$VERSION"
+          lipo -archs "$APP/Contents/MacOS/QuotaBar"
+          mkdir -p dist-release
+          ZIP="QuotaBar-v$VERSION-macOS-arm64.zip"
+          ditto -c -k --keepParent "$APP" "dist-release/$ZIP"
+          (cd dist-release && shasum -a 256 "$ZIP" > SHA256SUMS.txt && cat SHA256SUMS.txt)
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: QuotaBar-v1.1.1-macOS-arm64
+          path: dist-release/
+
+      - name: Publish GitHub Release
+        if: github.ref == 'refs/tags/v1.1.1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat > notes.md <<'NOTES'
+          **QuotaBar v1.1.1**: saved Claude accounts that point to `~/.claude` now use the default Claude Code login.
+
+          ### Fixed
+          - Saved Claude accounts pointing to `~/.claude` now use the default Claude Code login, so usage and session renewal work without a separate profile or a wrapper script.
+
+          ### Install (Apple Silicon, macOS 15+)
+          1. Download `QuotaBar-v1.1.1-macOS-arm64.zip` below and unzip it.
+          2. Move `QuotaBar.app` to `/Applications`, replacing the old copy.
+          3. Because this build is ad-hoc signed, run once in Terminal:
+             ```bash
+             xattr -cr /Applications/QuotaBar.app
+             ```
+
+          ---
+          *Licensed under Apache-2.0. Includes portions based on AyBar (Apache-2.0).*
+          NOTES
+          if gh release view v1.1.1 >/dev/null 2>&1; then
+            gh release upload v1.1.1 dist-release/* --clobber
+          else
+            gh release create v1.1.1 dist-release/* --title "QuotaBar v1.1.1" --notes-file notes.md --verify-tag
+          fi
