@@ -42,5 +42,30 @@
       "mapping": { "script": { "file": "amp-usage.js" } },
       "errors": { "cli.missing": { "cliNotFound": "AmpCode" } }
     }
-  ]
+  ],
+  "accounts": {
+    "subscription": "cli",
+    "summary": "Reads your Amp balance with the amp CLI's sign-in",
+    "folder": {
+      "default": "~",
+      "summary": "Home folder where `amp login` signed in"
+    },
+    "signIn": {
+      "args": [
+        "login"
+      ],
+      "summary": "Runs `amp login` in Terminal, in a new home of its own",
+      "terminal": true
+    },
+    "cli": {
+      "environment": {
+        "set": {
+          "HOME": "{{account.folder}}"
+        },
+        "unset": [
+          "AMP_API_KEY"
+        ]
+      }
+    }
+  }
 }

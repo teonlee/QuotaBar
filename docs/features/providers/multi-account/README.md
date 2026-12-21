@@ -4,7 +4,14 @@ description: Track more than one Claude or Codex login side by side — sign in 
 
 # Multiple accounts
 
-Claude and Codex can each watch more than one login: a personal and a work account, or two ChatGPT workspaces under one email. So can an API provider you made with **Add Provider**: each account has its own key. Every account has its own quotas, refreshes, pause switch and errors. The other built-in providers have one account for now.
+Claude and Codex can each watch more than one login: a personal and a work account, or two ChatGPT workspaces under one email. So can an API provider you made with **Add Provider**: each account has its own key. Every account has its own quotas, refreshes, pause switch and errors. Settings → Providers groups 20 subscription providers by sign-in method.
+
+- **Browser** — Claude, Codex, Antigravity and Gemini. For Google AI Pro or Ultra, choose Antigravity. Gemini opens the CLI in Terminal for licensed Code Assist users.
+- **CLI** — Grok, Kiro, Kimi, Cline, Amp, Command Code, Muse Code and Oh My Pi. Finish the login in Terminal, then return to QuotaBar.
+- **Local app or IDE** — Cursor, Copilot (GitHub CLI), Windsurf and JetBrains AI.
+- **Folder or session** — Devin, Mistral and Alibaba use a browser session. OpenCode Go can also read an existing data folder.
+
+Using this Mac's login resumes the default account. For an independent CLI login, choose a signed-in folder or let QuotaBar create a private home.
 
 ## Add an account
 

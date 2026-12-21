@@ -54,12 +54,13 @@
   "dataSources": [
     {
       "kind": "api",
-      "label": "API",
+      "label": "Gemini CLI login",
       "summary": "Reads your Gemini Code Assist quota with the Gemini CLI's login",
       "credential": {
         "jsonFile": {
           "path": "{{account.home}}/.gemini/oauth_creds.json",
-          "token": "$.access_token"
+          "token": "$.access_token",
+          "email": "$.id_token#jwt.email"
         },
         "refresh": {
           "cli": {
@@ -123,7 +124,8 @@
       },
       "mapping": {
         "script": {
-          "file": "gemini-quota.js"
+          "file": "gemini-quota.js",
+          "credential": ["email"]
         }
       },
       "errors": {
@@ -137,10 +139,41 @@
     }
   ],
   "accounts": {
+    "subscription": "browser",
+    "summary": "Gemini CLI / Code Assist login",
+    "handOff": {
+      "provider": "antigravity",
+      "title": "Google AI Pro quota is read through Antigravity",
+      "text": "Google retired Gemini CLI login for individuals, AI Pro and Ultra on 18 Jun 2026.",
+      "button": "Switch to Antigravity"
+    },
+    "folder": {
+      "default": "~",
+      "fills": {
+        "home": "{{folder}}"
+      },
+      "signedInWhen": [
+        "{{account.folder}}/.gemini/oauth_creds.json"
+      ],
+      "summary": "Folder containing the Gemini CLI login (~/.gemini/oauth_creds.json)",
+      "notSignedIn": "No Gemini CLI login found in this folder: it needs .gemini/oauth_creds.json. Sign in with `GEMINI_CLI_HOME=<folder> gemini`, then choose the folder again."
+    },
+    "signIn": {
+      "args": [],
+      "terminal": true,
+      "title": "Sign in with Browser",
+      "summary": "Gemini CLI / Code Assist OAuth login"
+    },
+    "advanced": {
+      "title": "Code Assist License Folder",
+      "note": "For Code Assist Standard / Enterprise licensed accounts only"
+    },
     "cli": {
       "environment": {
         "set": {
-          "GEMINI_CLI_HOME": "{{account.home}}"
+          "GEMINI_CLI_HOME": "{{account.home}}",
+          "HOME": "{{account.home}}",
+          "GOOGLE_GENAI_USE_GCA": "true"
         },
         "unset": [
           "GEMINI_API_KEY",

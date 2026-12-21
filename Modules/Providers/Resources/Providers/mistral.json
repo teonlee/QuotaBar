@@ -64,5 +64,12 @@
       "tokens": { "total": "$.stats.session_total_llm_tokens" },
       "cost": "$.stats.session_cost"
     }
+  },
+  "accounts": {
+    "subscription": "session",
+    "thisMac": {
+      "app": "chat.mistral.ai browser",
+      "dataSource": "web"
+    }
   }
 }

@@ -85,6 +85,7 @@ public final class Provider {
         accounts.start(plainHistory: usageHistory, guestPasses: guestPasses,
                        onChange: { [weak self] change in self?.follow(change) }, saved: saved)
         if let loginsInUse, let cli = definition.cli, definition.accounts?.signIn != nil, definition.accounts?.folder != nil,
+           !definition.accountCLISetsHome,
            let set = definition.accounts?.cli?.environment.set, !set.isEmpty {
             inUse = InUse(accounts: accounts, productId: definition.id, productName: definition.profile.name,
                           command: TerminalCommand(name: cli, environment: set,

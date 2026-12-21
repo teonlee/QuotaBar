@@ -9,7 +9,9 @@ Shows Google Antigravity's shared quota pools: **Gemini**, **Claude & others** (
 ## Setup
 
 1. Install [Antigravity](https://antigravity.google) (the desktop app or the `agy` CLI) and sign in.
-2. Settings → Providers → Antigravity: turn it on (it is on by default). There are no other settings.
+2. Settings → Providers → Antigravity: turn it on (it is on by default).
+
+For Google AI Pro or Ultra, open **Accounts → Add Account → Sign in with Google (Subscription)**. QuotaBar runs `agy login` in a private home, checks `agy login --status` and reads `agy usage --json`. To reuse a file-based login, choose its home with **Choose Signed-in Folder**.
 
 ## How it reads your quota
 
@@ -19,6 +21,7 @@ AyBar picks a source automatically on each refresh:
 |---|---|---|
 | Local language server | The Antigravity app or `agy` is running | Nothing. AyBar finds the process and calls its local API on `127.0.0.1` |
 | Google Cloud Code | Nothing is running | The sign-in Antigravity / `agy` saved in your Keychain, while it's still valid |
+| Antigravity CLI | Added accounts, or when the default app and cloud sources are unavailable | An installed, signed-in `agy` CLI |
 
 ## Permissions
 

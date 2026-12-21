@@ -409,12 +409,21 @@
         "id": "$.tokens.account_id",
         "email": "$.tokens.id_token#jwt.email"
       },
-      "notSignedIn": "No ChatGPT account found in this folder. Sign in with Codex using file credential storage, then choose the folder again."
+      "notSignedIn": "No ChatGPT account found in this folder. Sign in with Codex using file credential storage, then choose the folder again.",
+      "summary": "Folder holding a Codex login (CODEX_HOME, like ~/.codex)"
     },
-    "signIn": { "args": ["login"] },
+    "signIn": {
+      "args": [
+        "login"
+      ],
+      "title": "Sign in with ChatGPT",
+      "summary": "Opens your browser to sign in to ChatGPT in a new Codex folder"
+    },
     "cli": {
       "environment": {
-        "set": { "CODEX_HOME": "{{account.folder}}" },
+        "set": {
+          "CODEX_HOME": "{{account.folder}}"
+        },
         "unset": [
           "OPENAI_API_KEY",
           "CODEX_API_KEY",
@@ -424,7 +433,12 @@
           "OPENAI_IDENTITY_PROVIDER_ID"
         ]
       },
-      "args": ["-c", "cli_auth_credentials_store=\"file\""]
-    }
+      "args": [
+        "-c",
+        "cli_auth_credentials_store=\"file\""
+      ]
+    },
+    "subscription": "browser",
+    "summary": "Reads your ChatGPT plan's Codex limits with Codex's own login"
   }
 }

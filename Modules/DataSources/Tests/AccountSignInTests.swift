@@ -24,6 +24,18 @@ struct AccountSignInTests {
         var timeout: TimeInterval?
     }
 
+    @Test func `should discard a new home if status rejects a completed login`() async throws {
+        let process = MockSignInProcess()
+        given(process).run(executable: .any, arguments: .any, environment: .any, directory: .any, timeout: .any)
+            .willProduce { _, args, _, _, _ in args.contains("--status") ? 1 : 0 }
+        let folders = InMemoryLoginFolders()
+        let checked = SignInCall(cli: call.cli, args: call.args, environment: call.environment, statusArgs: ["login", "--status"])
+        await #expect(throws: SignInError.didNotFinish) {
+            try await signIn(process, folders: folders).signIn(checked, into: folder)
+        }
+        #expect(folders.all.isEmpty)
+    }
+
     private func recording(_ launch: Launch, exitStatus: Int32 = 0) -> MockSignInProcess {
         let process = MockSignInProcess()
         given(process).run(executable: .any, arguments: .any, environment: .any, directory: .any, timeout: .any)

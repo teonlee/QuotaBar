@@ -590,7 +590,10 @@
         }
       },
       "signedInAs": {
-        "file": ["{{account.folder}}/.claude.json", "${CLAUDE_CONFIG_DIR:-~}/.claude.json"],
+        "file": [
+          "{{account.folder}}/.claude.json",
+          "${CLAUDE_CONFIG_DIR:-~}/.claude.json"
+        ],
         "id": "$.oauthAccount.emailAddress",
         "email": "$.oauthAccount.emailAddress",
         "organization": "$.oauthAccount.displayName",
@@ -598,12 +601,23 @@
         "organizationType": "$.oauthAccount.organizationType",
         "rateLimitTier": "$.oauthAccount.organizationRateLimitTier"
       },
-      "notSignedIn": "No Claude login found in this folder. Run `CLAUDE_CONFIG_DIR=<folder> claude` and sign in, then choose the folder again."
+      "notSignedIn": "No Claude login found in this folder. Run `CLAUDE_CONFIG_DIR=<folder> claude` and sign in, then choose the folder again.",
+      "summary": "Folder holding a Claude Code login (CLAUDE_CONFIG_DIR, like ~/.claude)"
     },
-    "signIn": { "args": ["auth", "login", "--claudeai"] },
+    "signIn": {
+      "args": [
+        "auth",
+        "login",
+        "--claudeai"
+      ],
+      "title": "Sign in with Claude",
+      "summary": "Opens your browser to sign in to Claude Pro / Max in a new folder"
+    },
     "cli": {
       "environment": {
-        "set": { "CLAUDE_CONFIG_DIR": "{{account.folder}}" },
+        "set": {
+          "CLAUDE_CONFIG_DIR": "{{account.folder}}"
+        },
         "unset": [
           "CLAUDE_CODE_OAUTH_TOKEN",
           "ANTHROPIC_API_KEY",
@@ -614,7 +628,9 @@
           "CLAUDE_CODE_USE_FOUNDRY"
         ]
       }
-    }
+    },
+    "subscription": "browser",
+    "summary": "Reads your Claude Pro / Max quota with Claude Code's own login"
   },
   "settings": [
     {

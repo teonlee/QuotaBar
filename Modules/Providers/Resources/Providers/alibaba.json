@@ -188,5 +188,12 @@
         }
       }
     }
-  ]
+  ],
+  "accounts": {
+    "subscription": "session",
+    "thisMac": {
+      "app": "Alibaba Cloud console browser",
+      "dataSource": "cookie"
+    }
+  }
 }

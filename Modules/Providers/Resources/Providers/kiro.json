@@ -47,6 +47,22 @@
     }
   ],
   "accounts": {
+    "subscription": "cli",
+    "summary": "Reads your Kiro plan with kiro-cli's own login",
+    "folder": {
+      "default": "~",
+      "fills": {
+        "home": "{{folder}}"
+      },
+      "summary": "Home folder where `kiro-cli login` signed in"
+    },
+    "signIn": {
+      "args": [
+        "login"
+      ],
+      "summary": "Runs `kiro-cli login` in Terminal, in a new home of its own",
+      "terminal": true
+    },
     "cli": {
       "environment": {
         "set": {
@@ -56,7 +72,9 @@
           "XDG_DATA_HOME": "{{account.home}}/.local/share",
           "XDG_CACHE_HOME": "{{account.home}}/.cache"
         },
-        "unset": ["KIRO_API_KEY"]
+        "unset": [
+          "KIRO_API_KEY"
+        ]
       }
     }
   }

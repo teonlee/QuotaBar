@@ -46,7 +46,7 @@ Only the successful capture above came from a live account. Failure envelopes in
 
 ## Accounts and appearance
 
-The definition offers only the default login on this Mac. Without a documented Muse mechanism for isolating a login, AyBar does not offer Add Account or accept a pasted key. The generic account-read rules leave this machine's command out of any added login.
+The default reads the existing login. Added accounts run both login and usage with a separate HOME. Isolation depends on the installed CLI respecting HOME for its login storage.
 
 `profile.look` carries the blue palette, SF Symbol fallback and `MetaMuseIcon` asset name. The icon uses the official Meta symbol sourced from Meta's brand site (https://www.meta.com/brand/resources/meta/company-brand/), rendered as a blue gradient loop on a white rounded square per the icon guide. Muse Code runs through the official Muse CLI (https://dev.meta.ai/products/muse-code). Meta holds all trademark rights in the Meta and Muse marks; this use is nominative to identify the provider and requires Meta permission, which has not been sought. Maintainers may reject or replace the mark.
 

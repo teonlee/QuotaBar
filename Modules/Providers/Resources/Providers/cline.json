@@ -10,6 +10,7 @@
       "gradientEnd": { "light": [0.35, 0.35, 0.4], "dark": [0.62, 0.62, 0.68] }
     }
   },
+  "cli": "cline",
   "enabledByDefault": false,
   "order": 220,
   "settings": [
@@ -19,7 +20,7 @@
   "dataSources": [
     {
       "kind": "api",
-      "label": "API",
+      "label": "Cline login or key",
       "summary": "Reads your Cline plan's five-hour, weekly and monthly limits with your key or `cline auth` login",
       "credential": {
         "firstOf": [
@@ -27,16 +28,16 @@
           { "environment": "CLINEPASS_API_KEY", "with": { "scheme": "" } },
           { "setting": "apiKey", "with": { "scheme": "" } },
           {
-            "jsonFile": { "path": "~/.cline/data/settings/providers.json", "token": "$.providers.cline.settings.auth.accessToken" },
+            "jsonFile": { "path": "{{account.folder}}/.cline/data/settings/providers.json", "token": "$.providers.cline.settings.auth.accessToken" },
             "match": { "token": "^workos:" }, "with": { "scheme": "" }
           },
           {
-            "jsonFile": { "path": "~/.cline/data/settings/providers.json", "token": "$.providers.cline.settings.auth.accessToken" },
+            "jsonFile": { "path": "{{account.folder}}/.cline/data/settings/providers.json", "token": "$.providers.cline.settings.auth.accessToken" },
             "with": { "scheme": "workos:" }
           },
           {
             "jsonFile": {
-              "path": "~/.cline/data/settings/providers.json",
+              "path": "{{account.folder}}/.cline/data/settings/providers.json",
               "token": ["$.providers.cline.settings.apiKey", "$.providers.cline.settings.auth.apiKey"]
             },
             "with": { "scheme": "" }
@@ -69,5 +70,35 @@
         "http.403": { "sessionExpired": "Run `cline auth` or paste a new API key." }
       }
     }
-  ]
+  ],
+  "accounts": {
+    "subscription": "cli",
+    "summary": "Reads your Cline plan with the login `cline auth` saved",
+    "folder": {
+      "default": "~",
+      "signedInWhen": [
+        "{{account.folder}}/.cline/data/settings/providers.json"
+      ],
+      "summary": "Home folder where `cline auth` saved its login (~/.cline)",
+      "notSignedIn": "No Cline login found in this folder: it needs .cline/data/settings/providers.json. Run `HOME=<folder> cline auth`, then choose the folder again."
+    },
+    "signIn": {
+      "args": [
+        "auth"
+      ],
+      "summary": "Runs `cline auth` in Terminal, in a new home of its own",
+      "terminal": true
+    },
+    "cli": {
+      "environment": {
+        "set": {
+          "HOME": "{{account.folder}}"
+        },
+        "unset": [
+          "CLINE_API_KEY",
+          "CLINEPASS_API_KEY"
+        ]
+      }
+    }
+  }
 }

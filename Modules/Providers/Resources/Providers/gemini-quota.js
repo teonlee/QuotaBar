@@ -22,7 +22,7 @@ function read(response, context) {
     }
     const rows = Object.values(survivors).sort((a, b) => a.fraction - b.fraction || (a.model < b.model ? -1 : a.model > b.model ? 1 : 0));
     if (!rows.length) return {error: {parseFailed: 'No valid quotas found'}};
-    return {quotas: rows.map(row => {
+    return {account: {email: context.credential?.email || null}, quotas: rows.map(row => {
         const q = {type: 'model', name: row.label, percentRemaining: row.fraction * 100};
         if (typeof row.reset === 'string' && /^\d{4}-\d{2}-\d{2}T.*(?:Z|[+-]\d{2}:?\d{2})$/.test(row.reset)) {
             const reset = Date.parse(row.reset) / 1000;

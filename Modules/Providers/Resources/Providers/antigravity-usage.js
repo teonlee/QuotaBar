@@ -4,7 +4,8 @@
 // a week; a model's quota is the 5-hour window. By 2026-10-31 Google's summary
 // states the Claude and GPT pool alone for some accounts, with the Gemini pool
 // left to the model list: the summary is read first, then the model list fills
-// in the pools it left out.
+// in the pools it left out. `agy usage --json` states the same summary,
+// maybe under a key of its own, with the account's email and plan beside it.
 function read(response) {
     const object = x => x && typeof x === 'object' && !Array.isArray(x);
     const date = v => {
@@ -40,13 +41,31 @@ function read(response) {
     // model list is the per-model quotas, and the second states what the first
     // leaves out.
     let plan = null, email = null, models = null;
-    const cloud = ['summaryDaily', 'summary', 'modelsDaily', 'models', 'planDaily', 'plan'].some(k => k in data);
+    const cloud = ['summaryDaily', 'modelsDaily', 'planDaily'].some(k => k in data) ||
+        (object(data.models) && object(data.models.models)) || (object(data.plan) && (data.plan.paidTier || data.plan.currentTier));
     if (cloud) {
         for (const p of [data.planDaily, data.plan]) {
             if (!plan && object(p)) plan = (object(p.paidTier) && p.paidTier.name) || (object(p.currentTier) && p.currentTier.name) || null;
         }
         models = [data.modelsDaily, data.models].find(object) || null;
         data = [data.summaryDaily, data.summary].find(object) || {};
+    }
+
+    // The Antigravity CLI: the summary, maybe one level down, and who it is.
+    if (!cloud) {
+        const named = (o, keys) => { for (const k of keys) { const v = o[k]; if (typeof v === 'string' && v.trim()) return v.trim(); } return null; };
+        const holders = [data].concat(Object.keys(data).map(k => data[k]).filter(object));
+        for (const o of holders) {
+            if (!email) email = named(o, ['email', 'userEmail', 'accountEmail']) || (object(o.account) ? named(o.account, ['email']) : null)
+                || (object(o.user) ? named(o.user, ['email']) : null);
+            if (!plan) plan = named(o, ['planName', 'tierName', 'plan', 'tier'])
+                || (object(o.paidTier) ? named(o.paidTier, ['name']) : null) || (object(o.currentTier) ? named(o.currentTier, ['name']) : null)
+                || (object(o.plan) ? named(o.plan, ['name', 'planName']) : null) || (object(o.tier) ? named(o.tier, ['name']) : null);
+        }
+        if (!Array.isArray(data.groups) && !(object(data.response) && Array.isArray(data.response.groups))) {
+            const inner = holders.slice(1).find(o => Array.isArray(o.groups) || (object(o.response) && Array.isArray(o.response.groups)));
+            if (inner) data = inner;
+        }
     }
 
     const quotas = [];
@@ -58,7 +77,7 @@ function read(response) {
         let fallbackArgon = null;
         for (const g of groups) for (const b of (object(g) && Array.isArray(g.buckets) ? g.buckets : [])) {
             if (!object(b)) continue;
-            const id = typeof b.bucketId === 'string' ? b.bucketId : typeof b.id === 'string' ? b.id : null;
+            const id = typeof b.bucketId === 'string' ? b.bucketId : typeof b.bucket_id === 'string' ? b.bucket_id : typeof b.id === 'string' ? b.id : null;
             if (id && !(id in byId)) byId[id] = b;
             if (id && id.includes('argon') && !fallbackArgon) fallbackArgon = b;
         }
@@ -93,6 +112,7 @@ function read(response) {
     if (quotas.length) {
         const result = {quotas};
         if (plan) result.plan = plan.toUpperCase();
+        if (email) result.account = {email};
         return result;
     }
 

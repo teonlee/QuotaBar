@@ -11,7 +11,7 @@ Antigravity is `Modules/Providers/Resources/Providers/antigravity.json` and `ant
 - **The login is renewed by its CLI** (`refresh: {"cli": …}`), as Gemini's is: on a 401, `agy models` runs, renews the Keychain item itself, and the item is read again. The refresher doesn't write back, so AyBar never writes the item. Never proactive: the expiry isn't checked.
 - **Not running hands over to `cloud`** (`fallbackOn.cliNotFound`), so with the app closed, the cloud's own failure is the one shown.
 - **Window law.** The 5-hour buckets, `3p-5h` included, are 5 hours; the weekly ones a week; a per-model quota is the 5-hour window (the probe said 7 days).
-- **Not taken:** the card and menu-bar titles and groups (`compactTitle`, `menuBarTitle`, `group`) — page fields, not usage; added accounts, until one can carry a refreshable login.
+- **Not taken:** the card and menu-bar titles and groups (`compactTitle`, `menuBarTitle`, `group`) — page fields, not usage.
 
 ## Sources, best first
 
@@ -67,3 +67,9 @@ Antigravity is `Modules/Providers/Resources/Providers/antigravity.json` and `ant
 
 - If the saved token has expired and `agy` isn't installed (only the desktop app is), nothing can renew it until the app runs again. The user sees "Authentication required".
 - If the keychain item's service or account changes in a future Antigravity build, the app-closed fallback stops working without any error beyond "not running and no stored credentials".
+
+## Subscription accounts
+
+The default keeps the app and cloud readers. Added homes use only the CLI.
+Run `agy login` with a private HOME and file token storage, check
+`agy login --status`, then map `agy usage --json`. A picked home skips login.

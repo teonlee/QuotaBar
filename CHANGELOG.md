@@ -21,6 +21,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 - Compact menu bar labels stay legible on light and dark backgrounds. Background refresh also keeps pinned providers such as Grok up to date. ([GOD-204](https://linear.app/issue/GOD-204))
 
 ### Added
+- Add subscription logins for 20 providers from Settings, including Google AI Pro through Antigravity. Choose a signed-in folder or use an existing Mac login where supported. → [docs](docs/features/providers/multi-account/README.md)
 - Claude and Codex sessions renew when due while QuotaBar runs, including saved added accounts and when background quota refresh is off. → [docs](README.md#several-logins-per-provider)
 - Use the Setup Wizard to connect providers and add, reorder, or remove compact menu bar slots. → [docs](docs/features/app/setup-wizard/design.md) ([GOD-204](https://linear.app/issue/GOD-204))
 - **Claude through the gateway**: a Gateway mode reads each login's 5-hour and weekly limits from ay-gateway's `/v1/claude/usage` with the gateway's own login, so AyBar has no Claude token to renew. AyBar's own login is the fallback when the gateway can't answer. → [docs](https://github.com/tanguc/aybar/blob/main/docs/providers/claude/README.md#through-the-gateway)

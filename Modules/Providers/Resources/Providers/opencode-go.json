@@ -77,7 +77,7 @@
   "dataSources": [
     {
       "kind": "api",
-      "label": "API",
+      "label": "OpenCode login or key",
       "summary": "Reads your OpenCode Go usage from the OpenCode API",
       "credential": {
         "firstOf": [
@@ -86,13 +86,13 @@
           },
           {
             "jsonFile": {
-              "path": "${XDG_DATA_HOME:-~/.local/share}/opencode/auth.json",
+              "path": "{{account.folder}}/opencode/auth.json",
               "token": "$.opencode-go.key"
             }
           },
           {
             "jsonFile": {
-              "path": "${XDG_DATA_HOME:-~/.local/share}/opencode/auth.json",
+              "path": "{{account.folder}}/opencode/auth.json",
               "token": "$.opencode.key"
             }
           },
@@ -147,5 +147,19 @@
         }
       }
     }
-  ]
+  ],
+  "accounts": {
+    "subscription": "session",
+    "folder": {
+      "default": "${XDG_DATA_HOME:-~/.local/share}",
+      "signedInWhen": [
+        "{{account.folder}}/opencode/auth.json"
+      ],
+      "summary": "Data folder holding opencode's login (opencode/auth.json, like ~/.local/share)",
+      "notSignedIn": "No opencode login found in this folder: it needs opencode/auth.json. Run `XDG_DATA_HOME=<folder> opencode auth login`, then choose the folder again."
+    },
+    "thisMac": {
+      "app": "opencode"
+    }
+  }
 }

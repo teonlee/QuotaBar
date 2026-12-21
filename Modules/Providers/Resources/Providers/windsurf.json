@@ -29,5 +29,11 @@
       },
       "mapping": { "script": { "file": "windsurf-plan.js" } }
     }
-  ]
+  ],
+  "accounts": {
+    "subscription": "app",
+    "thisMac": {
+      "app": "Windsurf"
+    }
+  }
 }

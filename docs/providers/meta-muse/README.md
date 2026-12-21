@@ -12,7 +12,7 @@ See the Session and Weekly allowance left in your Muse Code subscription, their 
 2. Sign in through `muse login`, then check `muse usage --json` in Terminal.
 3. Open **Settings → Providers → Muse Code** and check **Test Connection**. The provider is on by default.
 
-Muse has no usage API. AyBar uses only Muse's stored Meta login on this Mac. There is no API key to paste, HTTP fallback or Add Account form.
+Muse has no usage API. AyBar uses only Muse's stored Meta login on this Mac. Use **Add Account** to run `muse login` in a separate home or select an existing signed-in home. Check the returned allowance before relying on it.
 
 ## What it shows
 

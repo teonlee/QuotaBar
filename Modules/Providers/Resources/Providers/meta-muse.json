@@ -22,5 +22,27 @@
       "mapping": { "script": { "file": "meta-muse-usage.js" } },
       "errors": { "cli.missing": { "cliNotFound": "muse" } }
     }
-  ]
+  ],
+  "accounts": {
+    "subscription": "cli",
+    "summary": "Reads your Muse Code allowance with the muse CLI's Meta login",
+    "folder": {
+      "default": "~",
+      "summary": "Home folder where `muse login` signed in"
+    },
+    "signIn": {
+      "args": [
+        "login"
+      ],
+      "summary": "Runs `muse login` in Terminal, in a new home of its own",
+      "terminal": true
+    },
+    "cli": {
+      "environment": {
+        "set": {
+          "HOME": "{{account.folder}}"
+        }
+      }
+    }
+  }
 }

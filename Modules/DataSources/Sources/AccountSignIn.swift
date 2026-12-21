@@ -7,13 +7,16 @@ import Mockable
 public struct SignInCall: Sendable, Equatable {
     public let cli: String
     public let args: [String]
+    public let statusArgs: [String]?
     /// Set to the folder, so the login lands there and nowhere else, and
     /// without the variables that would pick another way to sign in.
     public let environment: ProcessEnvironment
     /// Seconds to wait for the person to finish in the browser.
     public let timeout: TimeInterval
 
-    public init(cli: String, args: [String], environment: ProcessEnvironment = ProcessEnvironment(), timeout: TimeInterval = 300) {
+    public init(cli: String, args: [String], environment: ProcessEnvironment = ProcessEnvironment(), timeout: TimeInterval = 300,
+                statusArgs: [String]? = nil) {
+        self.statusArgs = statusArgs
         self.cli = cli
         self.args = args
         self.environment = environment
@@ -83,6 +86,41 @@ public struct AccountSignIn: Sendable {
         }
     }
 
+    /// A login that asks questions in the terminal: a NEW folder (0700) and,
+    /// in it, a script Terminal opens — the login pointed at the folder and
+    /// nothing else. Nothing runs here; the person finishes it in Terminal.
+    public func prepareInTerminal(_ call: SignInCall, into folder: URL) throws -> URL {
+        guard let executable = executable(for: call) else { throw SignInError.cliNotFound(call.cli) }
+        guard !folders.exists(folder) else { throw SignInError.folderExists }
+        try folders.create(folder)
+        let script = folder.appendingPathComponent("sign-in.command")
+        do {
+            try Data(Self.terminalScript(call, executable: executable, in: folder).utf8).write(to: script, options: .atomic)
+            try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: script.path)
+        } catch {
+            folders.delete(folder)
+            throw error
+        }
+        return script
+    }
+
+    /// What Terminal runs: into the folder, the variables set and unset,
+    /// then the login itself — every value quoted so it arrives unchanged.
+    public static func terminalScript(_ call: SignInCall, executable: String, in folder: URL) -> String {
+        let quoted: (String) -> String = { "'" + $0.replacingOccurrences(of: "'", with: #"'\''"#) + "'" }
+        let names = Array(call.environment.set.keys) + call.environment.unset
+        guard names.allSatisfy({ $0.wholeMatch(of: /[A-Za-z_][A-Za-z0-9_]*/) != nil }) else {
+            return "#!/bin/sh\nexit 1\n"
+        }
+        var lines = ["#!/bin/sh", "set -e", "cd \(quoted(folder.path)) || exit 1"]
+        lines += call.environment.unset.sorted().map { "unset \($0)" }
+        lines += call.environment.set.sorted { $0.key < $1.key }.map { "export \($0.key)=\(quoted($0.value))" }
+        lines.append(([executable] + call.args).map(quoted).joined(separator: " "))
+        lines.append("echo")
+        lines.append("echo " + quoted("Done. Go back to QuotaBar and click “I've Signed In”."))
+        return lines.joined(separator: "\n") + "\n"
+    }
+
     /// Signs in again in a folder this login already lives in — for a login
     /// whose session expired. The folder is kept whatever happens.
     public func signInAgain(_ call: SignInCall, in folder: URL) async throws {
@@ -100,6 +138,14 @@ public struct AccountSignIn: Sendable {
         let status = try await process.run(executable: executable, arguments: call.args, environment: variables,
                                            directory: folder, timeout: call.timeout)
         guard status == 0 else { throw SignInError.didNotFinish }
+        try Task.checkCancellation()
+        try await checkStatus(call, in: folder)
+    }
+
+    public func checkStatus(_ call: SignInCall, in folder: URL) async throws {
+        guard let args = call.statusArgs else { return }
+        let check = SignInCall(cli: call.cli, args: args, environment: call.environment, timeout: 15)
+        try await signInAgain(check, in: folder)
     }
 
     /// The CLI the call names — a name on the PATH, or the path its

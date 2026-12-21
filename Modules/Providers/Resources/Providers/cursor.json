@@ -19,7 +19,7 @@
   "dataSources": [
     {
       "kind": "api",
-      "label": "API",
+      "label": "Cursor app login",
       "summary": "Reads usage with the Cursor app's own login",
       "requiresFiles": ["{{platform.appData}}/Cursor/User/globalStorage/state.vscdb"],
       "credential": {
@@ -53,5 +53,11 @@
         "http.403": "authenticationRequired"
       }
     }
-  ]
+  ],
+  "accounts": {
+    "subscription": "app",
+    "thisMac": {
+      "app": "Cursor"
+    }
+  }
 }

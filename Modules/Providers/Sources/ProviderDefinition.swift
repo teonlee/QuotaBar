@@ -179,6 +179,74 @@ public struct ProviderDefinition: Sendable, Equatable, Codable {
         public let cli: CLISetup?
         /// *Add Account*'s form — the definition's account-scope settings.
         public let form: [Setting]
+        /// *Use this Mac's <app> login* — the login an app, an IDE or a
+        /// browser keeps on this Mac, which the default account reads.
+        /// `nil` when the definition reads no such login.
+        public let thisMac: ThisMac?
+        /// How a subscription signs in — the group the overview lists the
+        /// provider in. `nil` for a provider sold by API key only.
+        public let subscription: Subscription?
+        /// The form, when other ways come first: its title and who it is for.
+        /// `nil` — the form is the key it asks for.
+        public let advanced: Advanced?
+        /// Where this provider's subscription is read instead, said above the
+        /// ways — Gemini's Google AI Pro, read through Antigravity.
+        public let handOff: HandOff?
+        /// The plan the subscription sign-in reads — the sheet's title and the
+        /// added account's badge until its first usage names one.
+        public let plan: String?
+        /// What the sign-in reads, under the sheet's title.
+        public let summary: String?
+
+        /// How a subscription signs in, as the overview groups providers.
+        public enum Subscription: String, Sendable, Equatable, Codable, CaseIterable {
+            /// The vendor's browser login (Google, ChatGPT, Claude) into a folder.
+            case browser
+            /// The vendor's CLI signs in, into a folder of its own.
+            case cli
+            /// The login an app or IDE on this Mac keeps.
+            case app
+            /// A signed-in folder or a browser session on this Mac.
+            case session
+        }
+
+        /// `{ "app": "Cursor", "dataSource": "api" }` — the app whose login it
+        /// is, and the data source that reads it when the active one doesn't.
+        public struct ThisMac: Sendable, Equatable, Codable {
+            public let app: String
+            public let dataSource: String?
+
+            public init(app: String, dataSource: String? = nil) {
+                self.app = app
+                self.dataSource = dataSource
+            }
+        }
+
+        /// `{ "title": "Code Assist License Folder", "note": "…" }`
+        public struct Advanced: Sendable, Equatable, Codable {
+            public let title: String
+            public let note: String?
+
+            public init(title: String, note: String? = nil) {
+                self.title = title
+                self.note = note
+            }
+        }
+
+        /// `{ "provider": "antigravity", "title": "…", "text": "…", "button": "Switch to Antigravity" }`
+        public struct HandOff: Sendable, Equatable, Codable {
+            public let provider: String
+            public let title: String
+            public let text: String?
+            public let button: String
+
+            public init(provider: String, title: String, text: String? = nil, button: String) {
+                self.provider = provider
+                self.title = title
+                self.text = text
+                self.button = button
+            }
+        }
 
         /// `{ "default": "${CODEX_HOME:-~/.codex}", "signedInAs": { "file":
         /// "{{account.folder}}/auth.json", "id": "$.tokens.account_id" } }`
@@ -201,48 +269,154 @@ public struct ProviderDefinition: Sendable, Equatable, Codable {
             }
 
             /// *Signed in as …* — who is signed in, read for every data source.
-            public let signedInAs: SignedInAs
+            /// `nil` when the vendor keeps no file that says: the folder is the
+            /// login, and its first usage says whose it is.
+            public let signedInAs: SignedInAs?
             /// What a folder holding no login says; the fix is the vendor's.
             public let notSignedIn: String?
+            /// Other account values the folder fills — `{ "home": "{{folder}}" }`,
+            /// `{ "directory": "{{folder}}/.grok" }` — so the data sources and
+            /// the CLI written for a form's folder read a chosen one too.
+            public let fills: [String: String]
+            /// Files a signed-in folder holds (`{{account.folder}}/…`): a folder
+            /// without them holds no login, before anything runs.
+            public let signedInWhen: [String]
+            /// What *Choose Signed-in Folder* asks for, under its title.
+            public let summary: String?
 
-            public init(default folder: String? = nil, signedInAs: SignedInAs, notSignedIn: String? = nil,
-                        nativeProfile: NativeProfile? = nil) {
+            public init(default folder: String? = nil, signedInAs: SignedInAs? = nil, notSignedIn: String? = nil,
+                        nativeProfile: NativeProfile? = nil, fills: [String: String] = [:], signedInWhen: [String] = [],
+                        summary: String? = nil) {
                 self.default = folder
+                self.summary = summary
                 self.nativeProfile = nativeProfile
                 self.signedInAs = signedInAs
                 self.notSignedIn = notSignedIn
+                self.fills = fills
+                self.signedInWhen = signedInWhen
+            }
+
+            public init(from decoder: Decoder) throws {
+                let container = try decoder.container(keyedBy: CodingKeys.self)
+                self.init(default: try container.decodeIfPresent(String.self, forKey: .default),
+                          signedInAs: try container.decodeIfPresent(SignedInAs.self, forKey: .signedInAs),
+                          notSignedIn: try container.decodeIfPresent(String.self, forKey: .notSignedIn),
+                          nativeProfile: try container.decodeIfPresent(NativeProfile.self, forKey: .nativeProfile),
+                          fills: try container.decodeIfPresent([String: String].self, forKey: .fills) ?? [:],
+                          signedInWhen: try container.decodeIfPresent([String].self, forKey: .signedInWhen) ?? [],
+                          summary: try container.decodeIfPresent(String.self, forKey: .summary))
+            }
+
+            public func encode(to encoder: Encoder) throws {
+                var container = encoder.container(keyedBy: CodingKeys.self)
+                try container.encodeIfPresent(self.default, forKey: .default)
+                try container.encodeIfPresent(signedInAs, forKey: .signedInAs)
+                try container.encodeIfPresent(notSignedIn, forKey: .notSignedIn)
+                try container.encodeIfPresent(nativeProfile, forKey: .nativeProfile)
+                if !fills.isEmpty { try container.encode(fills, forKey: .fills) }
+                if !signedInWhen.isEmpty { try container.encode(signedInWhen, forKey: .signedInWhen) }
+                try container.encodeIfPresent(summary, forKey: .summary)
+            }
+
+            private enum CodingKeys: String, CodingKey { case `default`, signedInAs, notSignedIn, nativeProfile, fills, signedInWhen, summary }
+
+            /// The account values a folder at `path` gives: the folder, and
+            /// each value it fills.
+            public func values(at path: String) -> [String: String] {
+                fills.reduce(into: [Accounts.folderValue: path]) { values, fill in
+                    values[fill.key] = fill.value.replacingOccurrences(of: "{{folder}}", with: path)
+                }
+            }
+
+            /// The files `signedInWhen` names, for a folder at `path`.
+            public func signedInFiles(at path: String) -> [String] {
+                signedInWhen.map { $0.replacingOccurrences(of: "{{account.folder}}", with: path) }
             }
         }
 
         /// `{ "args": ["login"] }` — the vendor's login command; its program
         /// is the definition's `cli`, its environment `accounts.cli`.
         public struct SignIn: Sendable, Equatable, Codable {
+            public let statusArgs: [String]?
             public let args: [String]
             /// Seconds to wait for the person to finish in the browser.
             public let timeout: TimeInterval
+            /// What the way is called — *Sign in with Google*; `nil` — the
+            /// App names it by how the subscription signs in.
+            public let title: String?
+            /// What it does, under its title.
+            public let summary: String?
+            /// The login asks questions in the terminal (a menu, a code to
+            /// paste, `/login` typed): it runs in Terminal, pointed at the new
+            /// folder, and the person says when it is done.
+            public let terminal: Bool
 
-            public init(args: [String], timeout: TimeInterval = 300) {
+            public init(args: [String], timeout: TimeInterval = 300, title: String? = nil, summary: String? = nil,
+                        terminal: Bool = false, statusArgs: [String]? = nil) {
+                self.statusArgs = statusArgs
                 self.args = args
                 self.timeout = timeout
+                self.title = title
+                self.summary = summary
+                self.terminal = terminal
             }
 
             public init(from decoder: Decoder) throws {
                 let container = try decoder.container(keyedBy: CodingKeys.self)
                 args = try container.decode([String].self, forKey: .args)
                 timeout = try container.decodeIfPresent(TimeInterval.self, forKey: .timeout) ?? 300
+                title = try container.decodeIfPresent(String.self, forKey: .title)
+                summary = try container.decodeIfPresent(String.self, forKey: .summary)
+                statusArgs = try container.decodeIfPresent([String].self, forKey: .statusArgs)
+                terminal = try container.decodeIfPresent(Bool.self, forKey: .terminal) ?? false
             }
+
+            public func encode(to encoder: Encoder) throws {
+                var container = encoder.container(keyedBy: CodingKeys.self)
+                try container.encode(args, forKey: .args)
+                if timeout != 300 { try container.encode(timeout, forKey: .timeout) }
+                try container.encodeIfPresent(title, forKey: .title)
+                try container.encodeIfPresent(summary, forKey: .summary)
+                try container.encodeIfPresent(statusArgs, forKey: .statusArgs)
+                if terminal { try container.encode(terminal, forKey: .terminal) }
+            }
+
+            private enum CodingKeys: String, CodingKey { case args, timeout, title, summary, terminal, statusArgs }
         }
 
-        /// The ways *Add Account* offers, easiest first.
+        /// The ways *Add Account* offers, easiest first: the subscription's
+        /// own sign-in, a signed-in folder, this Mac's login, then the form.
         public var ways: [AddAccountWay] {
-            [signIn.map { _ in .signIn }, folder.map { _ in .folder }, form.isEmpty ? nil : .form].compactMap { $0 }
+            [signIn.map { _ in .signIn }, folder.map { _ in .folder }, thisMac.map { _ in .thisMac },
+             form.isEmpty ? nil : .form].compactMap { $0 }
         }
 
-        public init(folder: Folder? = nil, signIn: SignIn? = nil, cli: CLISetup? = nil, form: [Setting] = []) {
+        public init(folder: Folder? = nil, signIn: SignIn? = nil, cli: CLISetup? = nil, form: [Setting] = [],
+                    thisMac: ThisMac? = nil, subscription: Subscription? = nil, advanced: Advanced? = nil,
+                    handOff: HandOff? = nil, plan: String? = nil, summary: String? = nil) {
             self.folder = folder
             self.signIn = signIn
             self.cli = cli
             self.form = form
+            self.thisMac = thisMac
+            self.subscription = subscription
+            self.advanced = advanced
+            self.handOff = handOff
+            self.plan = plan
+            self.summary = summary
+        }
+
+        /// The same ways, with `form` as the account's form.
+        func with(form: [Setting]) -> Accounts {
+            Accounts(folder: folder, signIn: signIn, cli: cli, form: form, thisMac: thisMac, subscription: subscription,
+                     advanced: advanced, handOff: handOff, plan: plan, summary: summary)
+        }
+
+        /// Whether it says anything beyond a form: without it, accounts that
+        /// have only a form are made from the settings alone.
+        var saysMoreThanForm: Bool {
+            folder != nil || signIn != nil || cli != nil || thisMac != nil || subscription != nil
+                || advanced != nil || handOff != nil || plan != nil || summary != nil
         }
 
         public init(from decoder: Decoder) throws {
@@ -251,6 +425,12 @@ public struct ProviderDefinition: Sendable, Equatable, Codable {
             signIn = try container.decodeIfPresent(SignIn.self, forKey: .signIn)
             cli = try container.decodeIfPresent(CLISetup.self, forKey: .cli)
             form = try (container.decodeIfPresent([Setting].self, forKey: .form) ?? []).map(\.inAccountScope)
+            thisMac = try container.decodeIfPresent(ThisMac.self, forKey: .thisMac)
+            subscription = try container.decodeIfPresent(Subscription.self, forKey: .subscription)
+            advanced = try container.decodeIfPresent(Advanced.self, forKey: .advanced)
+            handOff = try container.decodeIfPresent(HandOff.self, forKey: .handOff)
+            plan = try container.decodeIfPresent(String.self, forKey: .plan)
+            summary = try container.decodeIfPresent(String.self, forKey: .summary)
             if signIn != nil, folder == nil {
                 throw DecodingError.dataCorruptedError(forKey: .signIn, in: container,
                     debugDescription: "accounts.signIn needs accounts.folder to check the folder it signs into")
@@ -260,7 +440,9 @@ public struct ProviderDefinition: Sendable, Equatable, Codable {
             }
         }
 
-        private enum CodingKeys: String, CodingKey { case folder, signIn, cli, form, patch }
+        private enum CodingKeys: String, CodingKey {
+            case folder, signIn, cli, form, patch, thisMac, subscription, advanced, handOff, plan, summary
+        }
 
         /// The form is written once, as the definition's account-scope
         /// `settings`; `accounts.form` is only read, from files made before.
@@ -269,6 +451,12 @@ public struct ProviderDefinition: Sendable, Equatable, Codable {
             try container.encodeIfPresent(folder, forKey: .folder)
             try container.encodeIfPresent(signIn, forKey: .signIn)
             try container.encodeIfPresent(cli, forKey: .cli)
+            try container.encodeIfPresent(thisMac, forKey: .thisMac)
+            try container.encodeIfPresent(subscription, forKey: .subscription)
+            try container.encodeIfPresent(advanced, forKey: .advanced)
+            try container.encodeIfPresent(handOff, forKey: .handOff)
+            try container.encodeIfPresent(plan, forKey: .plan)
+            try container.encodeIfPresent(summary, forKey: .summary)
         }
     }
 
@@ -308,7 +496,7 @@ public struct ProviderDefinition: Sendable, Equatable, Codable {
             $0.scope == .account && ($0.dataSources.isEmpty || !Set($0.dataSources).isSubset(of: companions))
         }
         if let accounts {
-            self.accounts = Accounts(folder: accounts.folder, signIn: accounts.signIn, cli: accounts.cli, form: accountScope)
+            self.accounts = accounts.with(form: accountScope)
         } else {
             self.accounts = accountScope.isEmpty ? nil : Accounts(form: accountScope)
         }
@@ -404,8 +592,9 @@ public struct ProviderDefinition: Sendable, Equatable, Codable {
         for setting in accountSettings where setting.kind != .secret {
             if let value = setting.default, !value.isEmpty { values[setting.id] = value }
         }
-        if let folder = accounts?.folder?.default {
-            values[Accounts.folderValue] = folder
+        if let rule = accounts?.folder, let folder = rule.default {
+            // A saved or default setting the folder also fills keeps its own value.
+            values = values.merging(rule.values(at: folder)) { own, _ in own }
         }
         return values
     }
@@ -427,7 +616,7 @@ public struct ProviderDefinition: Sendable, Equatable, Codable {
     public func dataSources(forAccount values: [String: String]) throws -> [DataSourceDefinition] {
         // A checked folder holds a login only with who it was added as.
         var signedInAs: String?
-        if accounts?.folder != nil, values[Accounts.folderValue] != nil {
+        if accounts?.folder?.signedInAs != nil, values[Accounts.folderValue] != nil {
             guard let accountId = values[Accounts.accountIdValue] else {
                 throw DefinitionError.missingAccountValue(id, Accounts.accountIdValue)
             }
@@ -440,20 +629,22 @@ public struct ProviderDefinition: Sendable, Equatable, Codable {
     /// added — *Choose Signed-in Folder*: read as an added account, with no
     /// one to check yet.
     public func dataSources(findingWhoIsSignedInTo folder: String) throws -> [DataSourceDefinition] {
-        try reads(for: [Accounts.folderValue: folder], signedInAs: nil)
+        try reads(for: accounts?.folder?.values(at: folder) ?? [Accounts.folderValue: folder], signedInAs: nil)
     }
 
     private func reads(for values: [String: String], signedInAs: String?) throws -> [DataSourceDefinition] {
         let native = accounts?.folder?.nativeProfile(for: values[Accounts.folderValue])
         var values = values
         if let native { values[Accounts.folderValue] = native.folder }
-        let setup = accountCLI(native: native != nil)
+        let setup = accountCLI(native: native != nil)?.keeping(values)
         return try dataSources.compactMap { source -> DataSourceDefinition? in
             var source = knowingWhoIsSignedIn(source)
             if let cli, let setup { source = source.runningCLI(cli, with: setup) }
             let named = source.unfilled(scope: "account")
             guard var read = try source.forAccount(values, nativeCLI: native == nil ? nil : cli,
-                                                   templates: native?.templates ?? [:]) else { return nil }
+                                                   templates: native?.templates ?? [:])?
+                // A login added without a folder skips the lookups in a chain that read one.
+                .leavingOutLookupsMissingValues(scope: "account") else { return nil }
             // A folder the account was given, and the data source reads, must still be there.
             read = read.requiring(folderValues.filter(named.contains).compactMap { values[$0] })
             if let signedInAs { read = read.checkingSignedIn(is: signedInAs) }
@@ -498,6 +689,13 @@ public struct ProviderDefinition: Sendable, Equatable, Codable {
         return read
     }
 
+    /// Whether an added login's CLI runs with its own `HOME`: the vendor keeps
+    /// its login under the home folder, so the login is the whole home. Such a
+    /// setup never reaches the person's terminal (*In use*).
+    public var accountCLISetsHome: Bool {
+        accounts?.cli?.environment.set["HOME"] != nil
+    }
+
     /// Unset even inherited folder overrides, retaining the other login exclusions.
     private func accountCLI(native: Bool) -> CLISetup? {
         guard let setup = accounts?.cli, native else { return accounts?.cli }
@@ -514,8 +712,10 @@ public struct ProviderDefinition: Sendable, Equatable, Codable {
     public func signInCall(into folder: String) throws -> SignInCall? {
         guard let cli, let signIn = accounts?.signIn else { return nil }
         let native = accounts?.folder?.nativeProfile(for: folder) != nil
-        let setup = try (accountCLI(native: native) ?? CLISetup()).filled([Accounts.folderValue: folder], scope: "account")
-        return SignInCall(cli: cli, args: setup.args + signIn.args, environment: setup.environment, timeout: signIn.timeout)
+        let values = accounts?.folder?.values(at: folder) ?? [Accounts.folderValue: folder]
+        let setup = try (accountCLI(native: native) ?? CLISetup()).filled(values, scope: "account")
+        return SignInCall(cli: cli, args: setup.args + signIn.args, environment: setup.environment, timeout: signIn.timeout,
+                          statusArgs: signIn.statusArgs.map { setup.args + $0 })
     }
 
     /// The account values that are folders: a checked folder, and every
@@ -526,7 +726,7 @@ public struct ProviderDefinition: Sendable, Equatable, Codable {
     }
 
     private func knowingWhoIsSignedIn(_ source: DataSourceDefinition) -> DataSourceDefinition {
-        accounts?.folder.map { source.knowing($0.signedInAs) } ?? source
+        accounts?.folder?.signedInAs.map { source.knowing($0) } ?? source
     }
 
     public func validate() throws {
@@ -709,6 +909,8 @@ public enum AddAccountWay: Sendable, Equatable {
     case signIn
     /// *Choose Signed-in Folder*
     case folder
+    /// *Use this Mac's <app> login* — the login an app, IDE or browser keeps here
+    case thisMac
     /// The account's own settings — *Enter API key*
     case form
 }

@@ -848,3 +848,13 @@ and *who owns the thing?* — never from what is easiest to build.
   loses a read and shows *not set up*; it never shows this Mac's numbers. A
   second mechanism kept for files that may not exist would cost more than it
   saves. (#577)
+
+## Subscription sign-in
+
+The definition groups accounts by browser, CLI, local app or session. Settings
+lists the supported methods first and keeps key and licence forms under Advanced.
+Accounts owns the new private home and verifies any declared status command
+before registering the login. The same CLI environment applies to later reads.
+Interactive commands open in Terminal. A selected home stays user-owned.
+A local login resumes the default account using its existing credential reader.
+The sheet shows identity and plan after the first refresh.

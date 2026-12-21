@@ -27,6 +27,18 @@ public struct CLISetup: Sendable, Equatable, Codable {
     private enum CodingKeys: String, CodingKey { case environment, args }
 }
 
+extension CLISetup {
+    /// The setup without what names an account value `values` lacks — a key
+    /// account's CLI runs without the folder a signed-in account points it at.
+    public func keeping(_ values: [String: String]) -> CLISetup {
+        let filled: (String) -> Bool = { text in
+            Placeholders.names(in: text, scope: "account").allSatisfy { values[Placeholders.split($0).base] != nil }
+        }
+        return CLISetup(environment: ProcessEnvironment(unset: environment.unset, set: environment.set.filter { filled($0.value) }),
+                        args: args.allSatisfy(filled) ? args : [])
+    }
+}
+
 extension ProcessEnvironment {
     /// This environment with `other` laid over it: both remove what they
     /// unset, `other`'s values win, and a variable either sets is never unset.

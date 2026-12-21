@@ -57,5 +57,31 @@
       ]
     },
     "sessionGap": 1800
+  },
+  "accounts": {
+    "subscription": "cli",
+    "summary": "Reads the limits of every account Oh My Pi signed in to",
+    "folder": {
+      "default": "~",
+      "summary": "Home folder where Oh My Pi signed in (`omp login`)"
+    },
+    "signIn": {
+      "args": [
+        "login"
+      ],
+      "summary": "Runs `omp login` in Terminal, in a new home of its own",
+      "terminal": true
+    },
+    "cli": {
+      "environment": {
+        "set": {
+          "HOME": "{{account.folder}}"
+        },
+        "unset": [
+          "PI_CODING_AGENT_DIR",
+          "PI_CODING_AGENT_SESSION_DIR"
+        ]
+      }
+    }
   }
 }

@@ -11,6 +11,28 @@ import Testing
 @MainActor
 @Suite
 struct AccountsCardTextTests {
+    @Test func `should offer a folder picker without a Keychain hint for licensed Gemini logins`() throws {
+        let settings = JSONSettingsRepository(store: JSONSettingsStore(
+            fileURL: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)))
+        let text = AccountsCardText(provider: try ProviderFactory.make("gemini", settings: settings))
+        #expect(SettingField.offersFolderPicker(try #require(text.fields.first)))
+        #expect(!text.formHint.contains("Keychain"))
+        #expect(text.ways.last?.label == "Code Assist License Folder")
+    }
+
+    @Test func `should show the Google subscription and its sign-in method in the account preview`() throws {
+        let settings = JSONSettingsRepository(store: JSONSettingsStore(
+            fileURL: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)))
+        let provider = try ProviderFactory.make("antigravity", settings: settings,
+            accounts: [login("person", folder: "/tmp/example", madeBy: .signIn)])
+        let text = AccountsCardText(provider: provider)
+        let account = try #require(provider.accounts.first { !$0.isDefault })
+        #expect(text.sheetTitle == "Add Antigravity Account (Google AI Pro)")
+        #expect(text.ways.first?.label == "Sign in with Google (Subscription)")
+        #expect(text.planBadge(for: account) == "GOOGLE AI PRO")
+        #expect(text.addedLine(for: account) == "Antigravity · Subscription · via Sign in with Google")
+    }
+
     private func codex(_ logins: [ProviderAccountConfig] = []) throws -> Provider {
         let settings = JSONSettingsRepository(store: JSONSettingsStore(
             fileURL: FileManager.default.temporaryDirectory.appendingPathComponent("accounts-card-\(UUID().uuidString).json")))
@@ -32,7 +54,7 @@ struct AccountsCardTextTests {
     func `should offer Codex's ways to add an account, easiest first`() throws {
         let text = AccountsCardText(provider: try codex())
 
-        #expect(text.ways.map(\.label) == ["Sign in with browser", "Choose Signed-in Folder"])
+        #expect(text.ways.map(\.label) == ["Sign in with ChatGPT (Subscription)", "Choose Signed-in Folder…"])
     }
 
     @Test

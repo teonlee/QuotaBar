@@ -34,7 +34,7 @@ struct MetaMuseDefinitionTests {
         "{\"schemaVersion\":\(version),\"allowance\":\(allowance),\"reason\":null,\"hint\":null}"
     }
 
-    @Test func `should show Muse Code through only its installed CLI and default login`() throws {
+    @Test func `should read Muse Code through its CLI for default and added logins`() throws {
         let product = try make()
         let definition = product.definition
         #expect(product.id == "meta-muse")
@@ -46,7 +46,7 @@ struct MetaMuseDefinitionTests {
         #expect(definition.profile.look.icon == "MetaMuseIcon")
         #expect(definition.profile.links.dashboard == nil)
         #expect(definition.settings.isEmpty)
-        #expect(definition.accounts == nil)
+        #expect(definition.accounts?.ways == [.signIn, .folder])
         #expect(definition.keyDestinations.isEmpty)
         #expect(try definition.dataSources(forAccount: [:]).isEmpty)
     }

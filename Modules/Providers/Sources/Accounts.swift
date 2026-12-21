@@ -130,6 +130,14 @@ public final class Accounts {
     /// definition's own lookups filled with that folder. Refused when the
     /// folder holds no key, or the login is the default one or already listed.
     @discardableResult
+    public func importLogin(at folder: URL, with runner: AccountSignIn = AccountSignIn()) async throws -> Account {
+        if let call = try configuration.running.signInCall(into: folder.path) {
+            try await runner.checkStatus(call, in: folder)
+        }
+        try Task.checkCancellation()
+        return try add(signedInAt: folder)
+    }
+
     public func add(signedInAt folder: URL) throws -> Account {
         try add(SignedInFolder(url: folder, madeBy: .folder))
     }
@@ -186,6 +194,53 @@ public final class Accounts {
             folders.delete(folder.url)
             throw error
         }
+    }
+
+    /// *Use this Mac's <app> login* — the login the app, IDE or browser keeps
+    /// on this Mac is the default account's: it is resumed, and read by the
+    /// data source the definition names when the active one doesn't read it.
+    /// Nothing new is saved; the caller refreshes it to show whose it is.
+    @discardableResult
+    public func useThisMac() throws -> Account {
+        guard let rule = definition.accounts?.thisMac else {
+            throw UsageError.executionFailed("\(name) reads no login of this Mac.")
+        }
+        if let kind = rule.dataSource, configuration.activeKind != kind,
+           definition.dataSource(configuration.activeKind)?.fallback?.to != kind {
+            configuration.use(kind)
+        }
+        let account = plain
+        account.isPaused = false
+        return account
+    }
+
+    /// Whether the definition's sign-in runs in Terminal.
+    public var signsInInTerminal: Bool { definition.accounts?.signIn?.terminal == true }
+
+    /// *Sign in…* for a login that asks questions in the terminal: a new
+    /// folder under `root` and the script Terminal opens there. Add it with
+    /// `finishSignIn(in:)` once the person is done, or `cancelSignIn(in:)`.
+    public func prepareTerminalSignIn(with runner: AccountSignIn = AccountSignIn(),
+                                      under root: URL = SignedInFolder.signInRoot) throws -> (folder: URL, script: URL) {
+        let folder = SignedInFolder.forSignIn(to: id, under: root)
+        guard let call = try configuration.running.signInCall(into: folder.url.path) else {
+            throw UsageError.executionFailed("\(name) has no sign-in.")
+        }
+        return (folder.url, try runner.prepareInTerminal(call, into: folder.url))
+    }
+
+    /// The folder a Terminal sign-in made, added as *Choose Signed-in Folder*
+    /// would — kept for another try when it holds no login yet.
+    @discardableResult
+    public func finishSignIn(in folder: URL) throws -> Account {
+        try add(SignedInFolder(url: folder, madeBy: .signIn))
+    }
+
+    /// A Terminal sign-in given up: the folder QuotaBar made goes.
+    public func cancelSignIn(in folder: URL) {
+        let made = SignedInFolder(url: folder, madeBy: .signIn)
+        guard made.goesWithAccount, !logins.contains(where: { $0.folder?.url == made.url }) else { return }
+        folders.delete(folder)
     }
 
     /// *Re-auth* for a login AyBar signed in to: runs the definition's
@@ -288,19 +343,35 @@ public final class Accounts {
         guard home != defaultHome else {
             throw UsageError.executionFailed("This is the default \(name) login, which is already listed.")
         }
-        let values = [ProviderDefinition.Accounts.folderValue: home]
-        guard let login = signedIn(to: home, rule: rule), let accountId = login.accountId, let email = login.email else {
-            throw UsageError.executionFailed(rule.notSignedIn ?? "No \(name) login found in this folder.")
+        let values = rule.values(at: home)
+        let notSignedIn = rule.notSignedIn ?? "No \(name) login found in this folder."
+        guard rule.signedInFiles(at: home).allSatisfy({ folders.exists(URL(fileURLWithPath: $0)) }) else {
+            throw UsageError.executionFailed(notSignedIn)
         }
-        let listed = logins.contains {
-            $0.values[ProviderDefinition.Accounts.accountIdValue] == accountId || $0.folder?.url.resolvingSymlinksInPath().path == home
+        // A vendor that keeps no file saying who is signed in: the folder is
+        // the login, and its first usage names the person.
+        let who: (accountId: String, email: String?)
+        if rule.signedInAs != nil {
+            guard let login = signedIn(to: home, rule: rule), let accountId = login.accountId, let email = login.email else {
+                throw UsageError.executionFailed(notSignedIn)
+            }
+            who = (accountId, email)
+        } else {
+            who = (home, nil)
         }
-        guard accountId != plainAccountId(rule: rule), !listed else {
+        let listed = logins.contains { login in
+            login.values[ProviderDefinition.Accounts.accountIdValue] == who.accountId
+                || login.folder?.url.resolvingSymlinksInPath().path == home
+                || values.contains { key, value in
+                    key != ProviderDefinition.Accounts.folderValue && !login.isDefault && login.values[key].map(configuration.paths.canonical) == configuration.paths.canonical(value)
+                }
+        }
+        guard rule.signedInAs == nil || who.accountId != plainAccountId(rule: rule), !listed else {
             throw UsageError.executionFailed("This \(name) account is already listed.")
         }
         let config = ProviderAccountConfig(
-            accountId: UUID().uuidString.lowercased(), label: "", email: email,
-            probeConfig: values.merging([ProviderDefinition.Accounts.accountIdValue: accountId]) { _, id in id },
+            accountId: UUID().uuidString.lowercased(), label: "", email: who.email,
+            probeConfig: values.merging([ProviderDefinition.Accounts.accountIdValue: who.accountId]) { _, id in id },
             madeBy: folder.madeBy
         )
         guard let account = add(config) else {
@@ -312,18 +383,20 @@ public final class Accounts {
     /// Who the plain login is, read the way an added folder's login is.
     private func plainAccountId(rule: ProviderDefinition.Accounts.Folder) -> String? {
         let sources = (try? configuration.sources(for: [:], isDefault: true)) ?? []
-        return sources.lazy.map { self.makeDataSource($0, self.id) }.compactMap { $0.value(of: rule.signedInAs.id) }.first
+        guard let who = rule.signedInAs else { return nil }
+        return sources.lazy.map { self.makeDataSource($0, self.id) }.compactMap { $0.value(of: who.id) }.first
     }
 
     /// Who is signed in with these values — *Signed in as …*, read through
     /// the first data source that looks up a key. A folder whose key does not
     /// answer holds no login, whatever else it holds.
     private func signedIn(to folder: String, rule: ProviderDefinition.Accounts.Folder) -> (accountId: String?, email: String?)? {
-        guard let source = try? configuration.running.dataSources(findingWhoIsSignedInTo: folder)
+        guard let who = rule.signedInAs,
+              let source = try? configuration.running.dataSources(findingWhoIsSignedInTo: folder)
             .first(where: { $0.credential != nil }) else { return nil }
         let live = makeDataSource(source, "\(id).new")
         guard live.hasKey else { return nil }
-        return (live.value(of: rule.signedInAs.id).flatMap { $0.isEmpty ? nil : $0 }, live.value(of: rule.signedInAs.email))
+        return (live.value(of: who.id).flatMap { $0.isEmpty ? nil : $0 }, live.value(of: who.email))
     }
 }
 

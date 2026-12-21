@@ -32,6 +32,12 @@
       }
     }
   },
+  "cli": [
+    "agy",
+    "/opt/homebrew/bin/agy",
+    "/usr/local/bin/agy",
+    "~/.local/bin/agy"
+  ],
   "enabledByDefault": true,
   "order": 40,
   "defaultDataSource": "local",
@@ -92,6 +98,7 @@
     },
     {
       "kind": "cloud",
+      "fallback": "cli",
       "label": "Cloud",
       "summary": "Reads your quota from Google with the login Antigravity saved, while the app is closed",
       "credential": {
@@ -253,6 +260,70 @@
           "file": "antigravity-usage.js"
         }
       }
+    },
+    {
+      "kind": "cli",
+      "label": "Antigravity CLI",
+      "summary": "Runs `agy usage --json` with the Antigravity CLI's own Google sign-in",
+      "fetch": {
+        "command": {
+          "cli": "agy",
+          "args": [
+            "usage",
+            "--json"
+          ],
+          "timeout": 30,
+          "workingDirectory": "dedicated",
+          "environment": {
+            "set": {
+              "AGY_CLI_DISABLE_AUTO_UPDATE": "true"
+            }
+          }
+        }
+      },
+      "mapping": {
+        "script": {
+          "file": "antigravity-usage.js"
+        }
+      },
+      "errors": {
+        "cli.missing": {
+          "cliNotFound": "agy"
+        }
+      }
     }
-  ]
+  ],
+  "accounts": {
+    "subscription": "browser",
+    "plan": "Google AI Pro",
+    "summary": "Reads your Google AI Pro / Ultra quota through Antigravity (agy)",
+    "folder": {
+      "default": "~",
+      "summary": "Pick a home folder where agy is already signed in",
+      "notSignedIn": "No Antigravity CLI login found in this folder. Run `HOME=<folder> AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true agy login`, then choose the folder again."
+    },
+    "signIn": {
+      "args": [
+        "login"
+      ],
+      "statusArgs": ["login", "--status"],
+      "title": "Sign in with Google",
+      "summary": "Opens browser to sign in and read Google AI Pro / Ultra quota directly"
+    },
+    "cli": {
+      "environment": {
+        "set": {
+          "HOME": "{{account.folder}}",
+          "AGY_CLI_FORCE_FILE_TOKEN_STORAGE": "true",
+          "AGY_CLI_DISABLE_AUTO_UPDATE": "true"
+        },
+        "unset": [
+          "GEMINI_API_KEY",
+          "GOOGLE_API_KEY",
+          "GOOGLE_APPLICATION_CREDENTIALS",
+          "GOOGLE_CLOUD_PROJECT"
+        ]
+      }
+    }
+  }
 }

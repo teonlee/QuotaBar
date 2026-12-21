@@ -11,6 +11,8 @@ struct ProviderAccountsCard: View {
     let monitor: QuotaMonitor
     @Environment(\.appTheme) private var theme
     @State private var adding = false
+    /// *Add Account* opened for another provider — the hand-off banner's button.
+    @State private var handedOff: HandedOff?
     @State private var renaming: Account?
     @State private var newName = ""
     @State private var removing: Account?
@@ -63,8 +65,11 @@ struct ProviderAccountsCard: View {
         .padding(14)
         .background(RoundedRectangle(cornerRadius: theme.cardCornerRadius).fill(theme.cardGradient).themeShadow(theme))
         .overlay(RoundedRectangle(cornerRadius: theme.cardCornerRadius).stroke(theme.glassBorder, lineWidth: theme.cardBorderWidth))
-        .sheet(isPresented: $adding) {
-            AddAccountSheet(provider: provider, monitor: monitor).themedSheet()
+        .sheet(isPresented: $adding, onDismiss: openHandedOff) {
+            AddAccountSheet(provider: provider, monitor: monitor, onHandOff: handOff(to:)).themedSheet()
+        }
+        .sheet(item: $handedOff) { target in
+            AddAccountSheet(provider: target.provider, monitor: monitor).themedSheet()
         }
         .alert("Rename Account", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
             TextField("Name", text: $newName)
@@ -84,6 +89,19 @@ struct ProviderAccountsCard: View {
         } message: {
             Text(reauthMessage ?? "")
         }
+    }
+
+    /// The provider the banner names, held until this sheet has closed.
+    @State private var pendingHandOff: Provider?
+
+    private func handOff(to providerId: String) {
+        pendingHandOff = monitor.productTabs.first { $0.id == providerId }?.provider
+    }
+
+    private func openHandedOff() {
+        guard let target = pendingHandOff else { return }
+        pendingHandOff = nil
+        handedOff = HandedOff(provider: target)
     }
 
     private func reauth(_ account: Account) {
@@ -107,6 +125,18 @@ struct ProviderAccountsCard: View {
         let remaining = settings.menuBarProviderIds.filter { $0 != account.id }
         settings.setMenuBarProviderIds(remaining.isEmpty ? [provider.id] : remaining)
         if monitor.selectedProviderId == account.id { monitor.selectedProviderId = provider.id }
+    }
+}
+
+/// Another provider's *Add Account*, opened from a hand-off.
+@MainActor
+private struct HandedOff: Identifiable {
+    let provider: Provider
+    let id: String
+
+    init(provider: Provider) {
+        self.provider = provider
+        self.id = provider.id
     }
 }
 

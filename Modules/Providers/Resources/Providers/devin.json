@@ -55,5 +55,11 @@
         "http.403": { "sessionExpired": "Sign in to app.devin.ai again, or paste a new session token." }
       }
     }
-  ]
+  ],
+  "accounts": {
+    "subscription": "session",
+    "thisMac": {
+      "app": "app.devin.ai browser"
+    }
+  }
 }

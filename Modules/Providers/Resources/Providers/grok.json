@@ -20,7 +20,7 @@
   "dataSources": [
     {
       "kind": "api",
-      "label": "API",
+      "label": "Grok CLI login",
       "summary": "Reads your Grok credits and plan with the `grok` CLI's login",
       "credential": {
         "jsonFile": {
@@ -75,5 +75,38 @@
         "http.403": { "sessionExpired": "Run `grok login` in terminal to log in again." }
       }
     }
-  ]
+  ],
+  "accounts": {
+    "subscription": "cli",
+    "summary": "Reads your SuperGrok credits with the grok CLI's login",
+    "folder": {
+      "default": "~",
+      "fills": {
+        "directory": "{{folder}}/.grok"
+      },
+      "signedInWhen": [
+        "{{account.folder}}/.grok/auth.json"
+      ],
+      "summary": "Home folder where `grok login` saved its login (~/.grok/auth.json)",
+      "notSignedIn": "No Grok login found in this folder: it needs .grok/auth.json. Run `HOME=<folder> grok login`, then choose the folder again."
+    },
+    "signIn": {
+      "args": [
+        "login"
+      ],
+      "summary": "Runs `grok login` in Terminal, in a new folder of its own",
+      "terminal": true
+    },
+    "cli": {
+      "environment": {
+        "set": {
+          "HOME": "{{account.folder}}"
+        },
+        "unset": [
+          "XAI_API_KEY",
+          "GROK_API_KEY"
+        ]
+      }
+    }
+  }
 }

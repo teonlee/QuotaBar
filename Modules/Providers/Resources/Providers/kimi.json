@@ -47,7 +47,7 @@
     },
     {
       "kind": "api",
-      "label": "API",
+      "label": "Web session",
       "summary": "Reads your Kimi web session from the browser",
       "credential": {
         "firstOf": [
@@ -82,10 +82,31 @@
     }
   ],
   "accounts": {
+    "subscription": "cli",
+    "summary": "Reads your Kimi Code plan with the kimi CLI's login",
+    "folder": {
+      "default": "${KIMI_SHARE_DIR:-~/.kimi}",
+      "fills": {
+        "home": "{{folder}}"
+      },
+      "summary": "Kimi folder where the CLI signed in (KIMI_SHARE_DIR, like ~/.kimi)"
+    },
+    "signIn": {
+      "args": [],
+      "summary": "Opens `kimi` in Terminal in a new folder — type /login there",
+      "terminal": true
+    },
     "cli": {
       "environment": {
-        "set": { "KIMI_SHARE_DIR": "{{account.home}}", "KIMI_CODE_HOME": "{{account.home}}" },
-        "unset": ["KIMI_AUTH_TOKEN", "KIMI_API_KEY", "KIMI_BASE_URL"]
+        "set": {
+          "KIMI_SHARE_DIR": "{{account.home}}",
+          "KIMI_CODE_HOME": "{{account.home}}"
+        },
+        "unset": [
+          "KIMI_AUTH_TOKEN",
+          "KIMI_API_KEY",
+          "KIMI_BASE_URL"
+        ]
       }
     }
   }

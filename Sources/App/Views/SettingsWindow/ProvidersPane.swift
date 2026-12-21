@@ -61,6 +61,14 @@ struct ProvidersPane: View {
                     Button("Add Provider…") { addingProvider = true }
                 }
                 .padding(.top, 4)
+
+                SubscriptionOverview(providers: monitor.productTabs.map(\.provider)) { id in
+                    withAnimation(.easeInOut(duration: 0.2)) { selectedProviderId = id }
+                }
+                .padding(.top, 12)
+
+                BrandingFooter()
+                    .padding(.top, 16)
             }
         }
         .onAppear {
@@ -94,6 +102,130 @@ struct ProvidersPane: View {
             } catch {
                 importError = "Not a QuotaBar provider: \(error.localizedDescription)"
             }
+        }
+    }
+}
+
+// MARK: - Subscription overview
+
+/// *Unified Subscription Support* — every subscription provider, in the group
+/// of how it signs in. A chip opens its page, where *Add Account* offers it.
+private struct SubscriptionOverview: View {
+    let providers: [Provider]
+    let onSelect: (String) -> Void
+    @Environment(\.appTheme) private var theme
+
+    private static func color(of group: ProviderDefinition.Accounts.Subscription) -> Color {
+        switch group {
+        case .browser: .blue
+        case .cli: .green
+        case .app: .orange
+        case .session: .purple
+        }
+    }
+
+    var body: some View {
+        let groups = SubscriptionGroupText.groups(of: providers)
+        if !groups.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(SubscriptionGroupText.title)
+                        .font(theme.font(size: 13, weight: .semibold))
+                        .foregroundStyle(theme.textPrimary)
+                    Text(SubscriptionGroupText.subtitle)
+                        .font(theme.font(size: 11))
+                        .foregroundStyle(theme.textSecondary)
+                }
+                ForEach(groups, id: \.group) { entry in
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(spacing: 6) {
+                            Circle().fill(Self.color(of: entry.group)).frame(width: 7, height: 7).accessibilityHidden(true)
+                            Text(SubscriptionGroupText.name(of: entry.group))
+                                .font(theme.font(size: 11, weight: .semibold))
+                                .foregroundStyle(theme.textSecondary)
+                        }
+                        ChipFlow(spacing: 6) {
+                            ForEach(entry.providers, id: \.id) { provider in
+                                Button { onSelect(provider.id) } label: {
+                                    HStack(spacing: 5) {
+                                        ProviderIconView(providerId: provider.id, size: 14, showGlow: false)
+                                        Text(provider.name).font(theme.font(size: 11, weight: .medium))
+                                    }
+                                    .foregroundStyle(theme.textPrimary)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 4)
+                                    .background(RoundedRectangle(cornerRadius: 6).fill(theme.glassBackground))
+                                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(theme.glassBorder, lineWidth: theme.cardBorderWidth))
+                                    .contentShape(.rect)
+                                }
+                                .buttonStyle(.plain)
+                                .help("Open \(provider.name) — Add Account offers its sign-in")
+                            }
+                        }
+                    }
+                }
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: theme.cardCornerRadius).fill(theme.cardGradient))
+            .overlay(RoundedRectangle(cornerRadius: theme.cardCornerRadius).stroke(theme.glassBorder, lineWidth: theme.cardBorderWidth))
+        }
+    }
+}
+
+/// Chips that wrap onto the next line when the row is full.
+private struct ChipFlow: Layout {
+    var spacing: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let rows = rows(for: subviews, width: proposal.width ?? .infinity)
+        let height = rows.map { $0.map { $0.sizeThatFits(.unspecified).height }.max() ?? 0 }.reduce(0, +)
+            + spacing * CGFloat(max(0, rows.count - 1))
+        return CGSize(width: proposal.width ?? 0, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var y = bounds.minY
+        for row in rows(for: subviews, width: bounds.width) {
+            var x = bounds.minX
+            let height = row.map { $0.sizeThatFits(.unspecified).height }.max() ?? 0
+            for view in row {
+                let size = view.sizeThatFits(.unspecified)
+                view.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
+                x += size.width + spacing
+            }
+            y += height + spacing
+        }
+    }
+
+    private func rows(for subviews: Subviews, width: CGFloat) -> [[LayoutSubview]] {
+        var rows: [[LayoutSubview]] = [[]]
+        var x: CGFloat = 0
+        for view in subviews {
+            let w = view.sizeThatFits(.unspecified).width
+            if x > 0, x + w > width {
+                rows.append([])
+                x = 0
+            }
+            rows[rows.count - 1].append(view)
+            x += w + spacing
+        }
+        return rows
+    }
+}
+
+/// The settings footer: who made this build and where it lives.
+struct BrandingFooter: View {
+    @Environment(\.appTheme) private var theme
+
+    var body: some View {
+        HStack {
+            Spacer()
+            Text("by teonlee · github.com/teonlee/QuotaBar")
+                .font(.system(size: 10, design: .monospaced))
+                .foregroundStyle(theme.textTertiary)
+                .textSelection(.enabled)
+            Spacer()
         }
     }
 }

@@ -302,5 +302,12 @@
       }
     },
     "sessionGap": 1800
+  },
+  "accounts": {
+    "subscription": "app",
+    "thisMac": {
+      "app": "GitHub CLI",
+      "dataSource": "copilotAPI"
+    }
   }
 }

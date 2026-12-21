@@ -17,7 +17,9 @@ AyBar doesn't run `gemini` on each refresh. It reads the CLI's saved sign-in and
 
 ## More than one account
 
-Sign in to another Google account in a separate folder with `GEMINI_CLI_HOME=<folder> gemini`, then **Accounts → Add Account** and choose that folder (the one holding `.gemini/oauth_creds.json`). AyBar asks you to refresh it once by hand before it refreshes in the background, because renewing its login runs `gemini` in that folder.
+For a licensed account, choose **Add Account → Sign in with Browser (Subscription)**. Follow the Google login prompts in Terminal and your browser, exit Gemini, then click **I've Signed In**. For AI Pro or Ultra, choose **Switch to Antigravity**.
+
+You can also sign in to another Google account in a separate folder with `GEMINI_CLI_HOME=<folder> gemini`, then **Accounts → Add Account** and choose that folder (the one holding `.gemini/oauth_creds.json`). AyBar asks you to refresh it once by hand before it refreshes in the background, because renewing its login runs `gemini` in that folder.
 
 ## Gotchas
 

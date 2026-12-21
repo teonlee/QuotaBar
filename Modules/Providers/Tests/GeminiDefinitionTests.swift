@@ -65,6 +65,15 @@ struct GeminiDefinitionTests {
         return (provider, home)
     }
 
+    @Test func `should name the Gemini account by the email in its login`() async throws {
+        let (provider, home) = try make()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let payload = Data(#"{"email":"person@example.com"}"#.utf8).base64EncodedString()
+        let login = #"{"access_token":"fresh","id_token":"test.\#(payload).test"}"#
+        try Data(login.utf8).write(to: home.appendingPathComponent(".gemini/oauth_creds.json"))
+        #expect(try await provider.refreshPlain().accountEmail == "person@example.com")
+    }
+
     @Test func `should be Gemini, on by default, with AI Studio as its dashboard`() throws {
         let (provider, _) = try make()
         #expect(provider.name == "Gemini")

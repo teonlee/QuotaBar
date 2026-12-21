@@ -39,3 +39,9 @@ Project discovery used to call `cloudresourcemanager.googleapis.com/v1/projects`
 
 - The quota type is `.modelSpecific(<tier label>)`, so a saved menu-bar selection is tied to that label. Renaming a label (e.g. "Flash Lite") breaks existing selections.
 - If `oauth_creds.json` has expired and `gemini` isn't installed, there's no way to refresh it. The user sees "Authentication required".
+
+## Subscription accounts
+
+The Gemini CLI runs interactively in an isolated home. Check for
+`.gemini/oauth_creds.json` before adding it. The existing home setting
+remains available for licensed users. Route personal plans to Antigravity.

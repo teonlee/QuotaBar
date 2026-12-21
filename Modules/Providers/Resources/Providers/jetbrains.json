@@ -27,5 +27,11 @@
       },
       "mapping": { "script": { "file": "jetbrains-quota.js" } }
     }
-  ]
+  ],
+  "accounts": {
+    "subscription": "app",
+    "thisMac": {
+      "app": "JetBrains IDE"
+    }
+  }
 }
