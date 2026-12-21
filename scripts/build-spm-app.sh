@@ -69,7 +69,9 @@ extension Foundation.Bundle {{
         accessor.write_text(portable)
 PY
 
-swift build "${SWIFT_FLAGS[@]}" --product AyBar
+# SwiftPM 6.3 regenerates the accessors right before compiling them, so patch
+# them again inside a swiftc wrapper at compile time.
+SWIFT_EXEC="$ROOT/scripts/resource-accessor-swiftc.sh" swift build "${SWIFT_FLAGS[@]}" --product AyBar
 
 # If SwiftPM replans during the second pass, catch a regenerated accessor or
 # a stale executable before either can reach a signed distribution.
@@ -86,9 +88,12 @@ for accessor in release_dir.glob("*.build/DerivedSources/resource_bundle_accesso
 binary = (release_dir / "AyBar").read_bytes()
 # The runner's SwiftPM rewrites the generated accessor sources after compiling
 # them, so judge the linked binary rather than the leftover source files.
-patched = b"could not load resource bundle: " in binary
+# The unpatched accessor's own message ("could not load resource bundle: from ...")
+# contains the same prefix, so only its absence proves the patched lookup was linked.
+if b"could not load resource bundle: from" in binary:
+    sys.exit("AyBar linked an unpatched SwiftPM resource accessor")
 for bundle in release_dir.glob("*.bundle"):
-    if str(bundle.resolve()).encode() in binary and not patched:
+    if str(bundle.resolve()).encode() in binary:
         sys.exit(f"AyBar still embeds a SwiftPM build path for {bundle.name}")
 PY
 [ "$MODE" = "--build-only" ] && exit 0
@@ -108,6 +113,13 @@ RES="$OUT/Contents/Resources"
 
 echo "==> binary + resource bundles"
 cp "$BIN/AyBar" "$OUT/Contents/MacOS/QuotaBar"
+# The swiftc wrapper lives in scripts/, so the linker records
+# <repo>/lib/swift-6.2/macosx as a toolchain rpath. Point it back at the real toolchain.
+REAL_SWIFTC="$(xcrun --find swiftc)"
+TOOLCHAIN_SWIFT_LIB="$(cd "$(dirname "$REAL_SWIFTC")/.." && pwd)/lib/swift-6.2/macosx"
+if otool -l "$OUT/Contents/MacOS/QuotaBar" | grep -q "path $ROOT/lib/swift-"; then
+    install_name_tool -rpath "$ROOT/lib/swift-6.2/macosx" "$TOOLCHAIN_SWIFT_LIB" "$OUT/Contents/MacOS/QuotaBar"
+fi
 # Remove linker debug paths before distribution.
 strip -S "$OUT/Contents/MacOS/QuotaBar"
 # Swift's prefix map excludes #filePath literals. Mockable retains a few as
