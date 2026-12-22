@@ -78,6 +78,51 @@ struct SubscriptionSignInTests {
         #expect(call.environment.set["AGY_CLI_FORCE_FILE_TOKEN_STORAGE"] == "true")
     }
 
+    /// After Google's page says "Sign-in complete", agy 1.6.1 asks which plan
+    /// to use ("Select a plan for …"); with no terminal to answer it, it
+    /// prints "login cancelled" and exits 1. So it signs in in Terminal.
+    @Test func `should sign in to Antigravity in Terminal, where agy can ask which plan to use`() throws {
+        let definition = try ProviderFactory.builtIn("antigravity")
+        #expect(definition.accounts?.signIn?.terminal == true)
+    }
+
+    @Test func `should not add an Antigravity Terminal sign-in until agy says it is signed in`() async throws {
+        let (provider, folder, root) = try antigravitySignIn()
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        await #expect(throws: (any Error).self) { try await provider.accounts.finishSignIn(in: folder, with: statusRunner(false)) }
+
+        #expect(provider.accounts.count == 1)
+        #expect(FileManager.default.fileExists(atPath: folder.path))
+    }
+
+    @Test func `should add an Antigravity Terminal sign-in once agy says it is signed in`() async throws {
+        let (provider, folder, root) = try antigravitySignIn()
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let account = try await provider.accounts.finishSignIn(in: folder, with: statusRunner(true))
+
+        #expect(account.madeBy == .signIn)
+        #expect(provider.accounts.count == 2)
+    }
+
+    private func antigravitySignIn() throws -> (Provider, URL, URL) {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("agy-signin-\(UUID().uuidString)")
+        let folder = root.appendingPathComponent("antigravity/new")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let definition = try ProviderFactory.builtIn("antigravity")
+        let provider = Provider(definition: definition, settings: InMemoryProviderSettings(),
+                                makeDataSource: { source, _ in DataSources.make(source, providerId: definition.id) })
+        return (provider, folder, root)
+    }
+
+    private func statusRunner(_ signedIn: Bool) -> AccountSignIn {
+        let process = MockSignInProcess()
+        given(process).run(executable: .any, arguments: .any, environment: .any, directory: .any, timeout: .any)
+            .willReturn(signedIn ? 0 : 1)
+        return AccountSignIn(process: process, locate: { $0 == "agy" ? "/opt/homebrew/bin/agy" : nil }, environment: { [:] })
+    }
+
     @Test func `should read an added Antigravity account only with agy usage in its own home`() throws {
         let definition = try ProviderFactory.builtIn("antigravity")
         let sources = try definition.dataSources(forAccount: ["folder": "/Users/me/agy-work", "accountId": "/Users/me/agy-work"])
@@ -246,13 +291,13 @@ struct SubscriptionSignInTests {
         #expect(script.contains("'/opt/homebrew/bin/grok' 'login'"))
     }
 
-    @Test func `should add a folder whose vendor keeps no identity file, and name it by its folder until its usage does`() throws {
+    @Test func `should add a folder whose vendor keeps no identity file, and name it by its folder until its usage does`() async throws {
         let folders = MockLoginFolders()
         given(folders).exists(.any).willReturn(true)
         let definition = try ProviderFactory.builtIn("meta-muse")
         let provider = Provider(definition: definition, settings: InMemoryProviderSettings(),
                                 makeDataSource: { source, _ in DataSources.make(source, providerId: definition.id) }, folders: folders)
-        let account = try provider.accounts.finishSignIn(in: URL(fileURLWithPath: "/tmp/muse-work"))
+        let account = try await provider.accounts.finishSignIn(in: URL(fileURLWithPath: "/tmp/muse-work"))
         #expect(account.values["folder"] == URL(fileURLWithPath: "/tmp/muse-work").resolvingSymlinksInPath().path)
         #expect(account.madeBy == .signIn)
         #expect(account.accountEmail == nil)

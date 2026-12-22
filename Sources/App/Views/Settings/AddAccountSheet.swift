@@ -346,11 +346,13 @@ struct AddAccountSheet: View {
     }
 
     private func finishTerminalSignIn(in folder: URL) {
-        do {
-            verify(try provider.accounts.finishSignIn(in: folder))
-        } catch {
-            // Kept: the person may still be signing in. Cancel takes the folder.
-            terminalError = error.localizedDescription + " Finish in Terminal, then try again."
+        Task { @MainActor in
+            do {
+                verify(try await provider.accounts.finishSignIn(in: folder))
+            } catch {
+                // Kept: the person may still be signing in. Cancel takes the folder.
+                terminalError = error.localizedDescription + " Finish in Terminal, then try again."
+            }
         }
     }
 

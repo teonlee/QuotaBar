@@ -17,6 +17,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 - A read that times out or loses its connection is asked once more before the provider shows *Couldn't connect*. A write is never sent twice.
 
 ### Fixed
+- Antigravity's *Sign in with Google* no longer fails with "Sign-in didn't finish" after Google says sign-in is complete: `agy login` now runs in Terminal, where you can pick your plan, and QuotaBar adds the account once agy says you're signed in. ([repo](https://github.com/teonlee/QuotaBar))
 - Notify!'s Live Activity and Home Screen widget show each reporting account once in lineup order, so multiple windows and duplicate logins no longer crowd out other accounts.
 - Compact menu bar labels stay legible on light and dark backgrounds. Background refresh also keeps pinned providers such as Grok up to date. ([GOD-204](https://linear.app/issue/GOD-204))
 

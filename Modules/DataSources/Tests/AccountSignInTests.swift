@@ -36,6 +36,50 @@ struct AccountSignInTests {
         #expect(folders.all.isEmpty)
     }
 
+    /// agy 1.6.1 shows "Sign-in complete" in the browser before it trades the
+    /// code and asks which plan to use; its exit status alone can't say
+    /// whether the login landed. Its own status check can.
+    @Test func `should keep the new login when the login exits with an error but its status says signed in`() async throws {
+        let process = MockSignInProcess()
+        given(process).run(executable: .any, arguments: .any, environment: .any, directory: .any, timeout: .any)
+            .willProduce { _, args, _, _, _ in args.contains("--status") ? 0 : 1 }
+        let folders = InMemoryLoginFolders()
+        let checked = SignInCall(cli: call.cli, args: call.args, environment: call.environment, statusArgs: ["login", "--status"])
+
+        try await signIn(process, folders: folders).signIn(checked, into: folder)
+
+        #expect(folders.all == [folder.path])
+    }
+
+    @Test func `should leave no folder when the login exits with an error and its status says not signed in`() async throws {
+        let process = MockSignInProcess()
+        given(process).run(executable: .any, arguments: .any, environment: .any, directory: .any, timeout: .any)
+            .willReturn(1)
+        let folders = InMemoryLoginFolders()
+        let checked = SignInCall(cli: call.cli, args: call.args, environment: call.environment, statusArgs: ["login", "--status"])
+
+        await #expect(throws: SignInError.didNotFinish) {
+            try await signIn(process, folders: folders).signIn(checked, into: folder)
+        }
+        #expect(folders.all.isEmpty)
+    }
+
+    @Test func `should leave no folder when the person cancels the sign-in`() async throws {
+        let process = MockSignInProcess()
+        given(process).run(executable: .any, arguments: .any, environment: .any, directory: .any, timeout: .any)
+            .willProduce { _, args, _, _, _ in
+                if args.contains("--status") { return 0 }
+                throw CancellationError()
+            }
+        let folders = InMemoryLoginFolders()
+        let checked = SignInCall(cli: call.cli, args: call.args, environment: call.environment, statusArgs: ["login", "--status"])
+
+        await #expect(throws: CancellationError.self) {
+            try await signIn(process, folders: folders).signIn(checked, into: folder)
+        }
+        #expect(folders.all.isEmpty)
+    }
+
     private func recording(_ launch: Launch, exitStatus: Int32 = 0) -> MockSignInProcess {
         let process = MockSignInProcess()
         given(process).run(executable: .any, arguments: .any, environment: .any, directory: .any, timeout: .any)

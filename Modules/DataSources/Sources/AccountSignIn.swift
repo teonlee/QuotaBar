@@ -137,8 +137,11 @@ public struct AccountSignIn: Sendable {
         variables.merge(call.environment.set) { _, new in new }
         let status = try await process.run(executable: executable, arguments: call.args, environment: variables,
                                            directory: folder, timeout: call.timeout)
-        guard status == 0 else { throw SignInError.didNotFinish }
         try Task.checkCancellation()
+        // A login's exit status is not the login: one can fail after the
+        // token is saved (agy asks a question it has no terminal for). When
+        // the CLI can say whether the folder is signed in, it decides.
+        guard status == 0 || call.statusArgs != nil else { throw SignInError.didNotFinish }
         try await checkStatus(call, in: folder)
     }
 

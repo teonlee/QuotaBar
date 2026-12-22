@@ -307,8 +307,9 @@
         "login"
       ],
       "statusArgs": ["login", "--status"],
+      "terminal": true,
       "title": "Sign in with Google",
-      "summary": "Opens browser to sign in and read Google AI Pro / Ultra quota directly"
+      "summary": "Runs `agy login` in Terminal: sign in with Google in your browser, then pick your plan in Terminal"
     },
     "cli": {
       "environment": {

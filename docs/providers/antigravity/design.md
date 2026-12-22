@@ -73,3 +73,11 @@ Antigravity is `Modules/Providers/Resources/Providers/antigravity.json` and `ant
 The default keeps the app and cloud readers. Added homes use only the CLI.
 Run `agy login` with a private HOME and file token storage, check
 `agy login --status`, then map `agy usage --json`. A picked home skips login.
+
+`agy login` runs in Terminal (`signIn.terminal`), not as a hidden child
+process. agy 1.6.1's browser page says "Sign-in complete" before agy trades
+the code, and its login can then ask which plan to use ("Select a plan for …"). With no
+terminal to answer, it prints "login cancelled" and exits 1. *I've Signed In*
+adds the home only once `agy login --status` exits 0. For any login with a
+status check, that check, not the login's exit status, decides whether a new
+folder is kept.

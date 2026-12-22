@@ -230,10 +230,19 @@ public final class Accounts {
     }
 
     /// The folder a Terminal sign-in made, added as *Choose Signed-in Folder*
-    /// would — kept for another try when it holds no login yet.
+    /// would — once the CLI's own status check, when it has one, says the
+    /// folder is signed in. Kept for another try when it holds no login yet.
     @discardableResult
-    public func finishSignIn(in folder: URL) throws -> Account {
-        try add(SignedInFolder(url: folder, madeBy: .signIn))
+    public func finishSignIn(in folder: URL, with runner: AccountSignIn = AccountSignIn()) async throws -> Account {
+        if let call = try configuration.running.signInCall(into: folder.path) {
+            do {
+                try await runner.checkStatus(call, in: folder)
+            } catch SignInError.didNotFinish {
+                throw UsageError.executionFailed("\(name) doesn't say you're signed in yet.")
+            }
+        }
+        try Task.checkCancellation()
+        return try add(SignedInFolder(url: folder, madeBy: .signIn))
     }
 
     /// A Terminal sign-in given up: the folder QuotaBar made goes.
