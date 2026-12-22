@@ -36,6 +36,8 @@ struct AddAccountSheet: View {
     @State private var name = ""
     @State private var entered: [String: String] = [:]
     @State private var terminalError: String?
+    /// The link in the error the Terminal login printed, if any.
+    @State private var verificationLink: URL?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showsAdvanced = false
 
@@ -169,11 +171,20 @@ struct AddAccountSheet: View {
                 .fixedSize(horizontal: false, vertical: true)
             if let terminalError {
                 Text(terminalError).foregroundStyle(theme.statusWarning)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
+            }
+            if let verificationLink {
+                Button("Open Verification Link") { NSWorkspace.shared.open(verificationLink) }
+                    .help(verificationLink.absoluteString)
             }
             HStack {
                 Button("Cancel") { provider.accounts.cancelSignIn(in: folder); step = .how }.keyboardShortcut(.cancelAction)
                 Spacer()
-                Button("Open Terminal Again") { NSWorkspace.shared.open(script) }
+                Button("Open Terminal Again") {
+                    terminalError = NSWorkspace.shared.open(script) ? nil : "Couldn’t open Terminal. Try again."
+                    verificationLink = nil
+                }
                 Button("I've Signed In") { finishTerminalSignIn(in: folder) }.keyboardShortcut(.defaultAction)
             }
 
@@ -352,6 +363,7 @@ struct AddAccountSheet: View {
             } catch {
                 // Kept: the person may still be signing in. Cancel takes the folder.
                 terminalError = error.localizedDescription + " Finish in Terminal, then try again."
+                verificationLink = (error as? TerminalSignInNotFinished)?.link
             }
         }
     }

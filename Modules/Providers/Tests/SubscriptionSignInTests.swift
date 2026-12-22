@@ -106,6 +106,47 @@ struct SubscriptionSignInTests {
         #expect(provider.accounts.count == 2)
     }
 
+    @Test func `should say what agy printed in Terminal, with its verification link, when it isn't signed in`() async throws {
+        let (provider, folder, root) = try antigravitySignIn()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try Data(("\u{1B}[31m✗ Error: Account verification is required for your personal Antigravity plan.\r\n"
+            + "Verify your account to continue. (https://accounts.google.com/signin/continue?plt=AKgnsbtXyz0123456789abcdefABCDEF0123456789)\u{1B}[0m\r\n")
+            .utf8).write(to: folder.appendingPathComponent("sign-in.log"))
+
+        let error = await #expect(throws: TerminalSignInNotFinished.self) {
+            try await provider.accounts.finishSignIn(in: folder, with: statusRunner(false))
+        }
+
+        #expect(error?.localizedDescription == "Antigravity reported: Error: Account verification is required for your personal Antigravity plan. "
+            + "Verify your account to continue. (https://accounts.google.com/signin/continue?plt=AKgnsbtXyz0123456789abcdefABCDEF0123456789)")
+        #expect(error?.link?.host == "accounts.google.com")
+        #expect(error?.link?.path == "/signin/continue")
+    }
+
+    @Test func `should keep saying agy hasn't signed in when Terminal printed no error`() async throws {
+        let (provider, folder, root) = try antigravitySignIn()
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let error = await #expect(throws: TerminalSignInNotFinished.self) {
+            try await provider.accounts.finishSignIn(in: folder, with: statusRunner(false))
+        }
+
+        #expect(error?.localizedDescription == "Antigravity doesn't say you're signed in yet.")
+        #expect(error?.link == nil)
+    }
+
+    @Test func `should leave no Terminal record in the folder of an added login`() async throws {
+        let (provider, folder, root) = try antigravitySignIn()
+        defer { try? FileManager.default.removeItem(at: root) }
+        for name in ["sign-in.log", "sign-in.typescript"] {
+            try Data("access_token=secret".utf8).write(to: folder.appendingPathComponent(name))
+        }
+
+        try await provider.accounts.finishSignIn(in: folder, with: statusRunner(true))
+
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).isEmpty)
+    }
+
     private func antigravitySignIn() throws -> (Provider, URL, URL) {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("agy-signin-\(UUID().uuidString)")
         let folder = root.appendingPathComponent("antigravity/new")
@@ -288,7 +329,8 @@ struct SubscriptionSignInTests {
         #expect(script.contains("cd '/Users/me/.aybar/accounts/grok/a b' || exit 1"))
         #expect(script.contains("unset XAI_API_KEY"))
         #expect(script.contains("export HOME='/Users/me/.aybar/accounts/grok/a b'"))
-        #expect(script.contains("'/opt/homebrew/bin/grok' 'login'"))
+        #expect(script.contains("'/usr/bin/script' '-q' 'sign-in.typescript' '/opt/homebrew/bin/grok' 'login' || status=$?"))
+        #expect(script.hasSuffix("exit $status\n"))
     }
 
     @Test func `should add a folder whose vendor keeps no identity file, and name it by its folder until its usage does`() async throws {

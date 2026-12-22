@@ -106,18 +106,30 @@ public struct AccountSignIn: Sendable {
 
     /// What Terminal runs: into the folder, the variables set and unset,
     /// then the login itself — every value quoted so it arrives unchanged.
+    /// `script(1)` records what the login prints while it keeps a real
+    /// terminal to ask its questions on; the record (0600) becomes
+    /// `sign-in.log` when it exits, for `TerminalSignInLog` to read. Each run
+    /// starts a new record, and the script exits with the login's status.
     public static func terminalScript(_ call: SignInCall, executable: String, in folder: URL) -> String {
         let quoted: (String) -> String = { "'" + $0.replacingOccurrences(of: "'", with: #"'\''"#) + "'" }
         let names = Array(call.environment.set.keys) + call.environment.unset
         guard names.allSatisfy({ $0.wholeMatch(of: /[A-Za-z_][A-Za-z0-9_]*/) != nil }) else {
             return "#!/bin/sh\nexit 1\n"
         }
-        var lines = ["#!/bin/sh", "set -e", "cd \(quoted(folder.path)) || exit 1"]
+        let capture = quoted(TerminalSignInLog.captureName), log = quoted(TerminalSignInLog.logName)
+        var lines = ["#!/bin/sh", "cd \(quoted(folder.path)) || exit 1"]
         lines += call.environment.unset.sorted().map { "unset \($0)" }
         lines += call.environment.set.sorted { $0.key < $1.key }.map { "export \($0.key)=\(quoted($0.value))" }
-        lines.append(([executable] + call.args).map(quoted).joined(separator: " "))
+        lines.append("rm -f \(capture) \(log)")
+        lines.append("(umask 077 && : > \(capture)) || exit 1")
+        lines.append("status=0")
+        lines.append((["/usr/bin/script", "-q", TerminalSignInLog.captureName, executable] + call.args).map(quoted).joined(separator: " ")
+                     + " || status=$?")
+        lines.append("mv -f \(capture) \(log) 2>/dev/null")
         lines.append("echo")
+        lines.append(#"[ "$status" -eq 0 ] || echo "The sign-in exited with status $status.""#)
         lines.append("echo " + quoted("Done. Go back to QuotaBar and click “I've Signed In”."))
+        lines.append("exit $status")
         return lines.joined(separator: "\n") + "\n"
     }
 

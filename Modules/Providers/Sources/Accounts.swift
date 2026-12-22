@@ -232,16 +232,18 @@ public final class Accounts {
     /// The folder a Terminal sign-in made, added as *Choose Signed-in Folder*
     /// would — once the CLI's own status check, when it has one, says the
     /// folder is signed in. Kept for another try when it holds no login yet.
+    /// When it isn't, the error the login printed in Terminal comes with it.
     @discardableResult
     public func finishSignIn(in folder: URL, with runner: AccountSignIn = AccountSignIn()) async throws -> Account {
         if let call = try configuration.running.signInCall(into: folder.path) {
             do {
                 try await runner.checkStatus(call, in: folder)
             } catch SignInError.didNotFinish {
-                throw UsageError.executionFailed("\(name) doesn't say you're signed in yet.")
+                throw TerminalSignInNotFinished(provider: name, reported: TerminalSignInLog.take(from: folder))
             }
         }
         try Task.checkCancellation()
+        TerminalSignInLog.discard(in: folder)
         return try add(SignedInFolder(url: folder, madeBy: .signIn))
     }
 
@@ -415,4 +417,28 @@ extension Accounts: @MainActor RandomAccessCollection {
     public var startIndex: Int { logins.startIndex }
     public var endIndex: Int { logins.endIndex }
     public subscript(position: Int) -> Account { logins[position] }
+}
+
+/// *I've Signed In* before the CLI says so: what the login printed in
+/// Terminal when it failed (only its error, redacted), and the link in it —
+/// Google's account verification, say — when it has one.
+public struct TerminalSignInNotFinished: Error, LocalizedError, Equatable {
+    public let provider: String
+    public let reported: String?
+
+    public init(provider: String, reported: String?) {
+        self.provider = provider
+        self.reported = reported
+    }
+
+    public var errorDescription: String? {
+        reported.map { "\(provider) reported: \($0)" } ?? "\(provider) doesn't say you're signed in yet."
+    }
+
+    /// The first https link in what the login reported.
+    public var link: URL? {
+        guard let reported, let match = reported.firstMatch(of: /https:\/\/[^\s"'<>]+/) else { return nil }
+        let trimmed = String(match.output).trimmingCharacters(in: CharacterSet(charactersIn: ").,;:…"))
+        return URL(string: trimmed)
+    }
 }

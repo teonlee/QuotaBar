@@ -81,3 +81,14 @@ terminal to answer, it prints "login cancelled" and exits 1. *I've Signed In*
 adds the home only once `agy login --status` exits 0. For any login with a
 status check, that check, not the login's exit status, decides whether a new
 folder is kept.
+
+`sign-in.command` runs the login under `/usr/bin/script -q sign-in.typescript …`,
+so agy keeps a real terminal (its plan question reads keys in raw mode) while
+its output is recorded (0600). When the login exits, the script renames the record to
+`sign-in.log`, prints "Done…", and exits with agy's status. When the status
+check still fails, `TerminalSignInLog.take` keeps only the last error (escape
+sequences stripped, wrapped lines joined, credential values (`code`, tokens) outside the link
+and long secret-looking strings replaced by "…"), and the sheet shows
+"Antigravity reported: Error: Account verification is required…" with an
+*Open Verification Link* button. The raw record never outlives that check, and
+a folder that becomes an account keeps none.
