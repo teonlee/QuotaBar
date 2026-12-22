@@ -281,6 +281,13 @@
           }
         }
       },
+      "context": {
+        "agyLogin": {
+          "path": "{{account.folder}}/.gemini/antigravity-cli/antigravity-oauth-token-unified",
+          "email": "$.id_token_email",
+          "plan": "$.tier_display_name"
+        }
+      },
       "mapping": {
         "script": {
           "file": "antigravity-usage.js"

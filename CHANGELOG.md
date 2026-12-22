@@ -17,6 +17,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 - A read that times out or loses its connection is asked once more before the provider shows *Couldn't connect*. A write is never sent twice.
 
 ### Fixed
+- Antigravity (Google AI Pro) accounts signed in with agy 1.6.1 show their Gemini and Claude/GPT quotas instead of "No valid model quotas found", and are labelled with the Google email and plan from agy's login. ([repo](https://github.com/teonlee/QuotaBar))
 - When a Terminal sign-in fails, *I've Signed In* now shows the error the CLI printed, such as Antigravity's account verification message, with an *Open Verification Link* button, instead of only "doesn't say you're signed in yet". ([repo](https://github.com/teonlee/QuotaBar))
 - Antigravity's *Sign in with Google* no longer fails with "Sign-in didn't finish" after Google says sign-in is complete: `agy login` now runs in Terminal, where you can pick your plan, and QuotaBar adds the account once agy says you're signed in. ([repo](https://github.com/teonlee/QuotaBar))
 - Notify!'s Live Activity and Home Screen widget show each reporting account once in lineup order, so multiple windows and duplicate logins no longer crowd out other accounts.

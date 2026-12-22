@@ -74,6 +74,17 @@ The default keeps the app and cloud readers. Added homes use only the CLI.
 Run `agy login` with a private HOME and file token storage, check
 `agy login --status`, then map `agy usage --json`. A picked home skips login.
 
+agy 1.6.1's `usage --json` puts a text table in `response` and the groups two
+levels down, under `command.data.groups` (buckets keyed `id`,
+`remaining_fraction`, `reset_time`). The script takes the nearest object that
+holds `groups`, up to a few levels down. The usage names no one. The CLI data
+source therefore declares a context file, `agyLogin`, at
+`{{account.folder}}/.gemini/antigravity-cli/antigravity-oauth-token-unified`.
+It reads only `id_token_email` and `tier_display_name`, never the token. The
+script uses them when the answer states no email or plan. No
+`accounts.folder.signedInAs` is declared, because homes added earlier store
+their folder path as the account id.
+
 `agy login` runs in Terminal (`signIn.terminal`), not as a hidden child
 process. agy 1.6.1's browser page says "Sign-in complete" before agy trades
 the code, and its login can then ask which plan to use ("Select a plan for …"). With no

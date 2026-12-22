@@ -202,6 +202,56 @@ struct SubscriptionSignInTests {
         #expect(snapshot.accountTier?.badgeText.uppercased() == "GOOGLE AI PRO")
     }
 
+    /// `agy usage --json` as agy 1.6.1 prints it: `response` is a text table,
+    /// and the groups are two levels down, under `command.data`.
+    static let agy161Usage = #"{"conversation_id":"","status":"SUCCESS","response":"Gemini Models\tWeekly Limit Remaining\t100%\t2026-12-29T01:58:50Z\nGemini Models\tFive Hour Limit Remaining\t100%\t2026-12-22T06:58:50Z\nClaude and GPT models\tWeekly Limit Remaining\t100%\t\nClaude and GPT models\tFive Hour Limit Remaining\t100%\t\n","duration_seconds":0,"num_turns":0,"usage":{"input_tokens":0,"output_tokens":0,"thinking_tokens":0,"cache_read_tokens":0,"total_tokens":0},"command":{"name":"usage","data":{"description":"...","groups":[{"name":"Gemini Models","description":"...","buckets":[{"id":"gemini-weekly","name":"Weekly Limit Remaining","window":"weekly","remaining_fraction":1,"reset_time":"2026-12-29T01:58:50Z"},{"id":"gemini-5h","name":"Five Hour Limit Remaining","window":"5h","remaining_fraction":1,"reset_time":"2026-12-22T06:58:50Z"}]},{"name":"Claude and GPT models","description":"...","buckets":[{"id":"3p-weekly","name":"Weekly Limit Remaining","window":"weekly","remaining_fraction":1},{"id":"3p-5h","name":"Five Hour Limit Remaining","window":"5h","remaining_fraction":1}]}]}}}"#
+
+    @Test func `should show Google AI Pro quota from agy 1.6.1's usage, whose groups sit under its command's data`() async throws {
+        let home = try agyHome(login: nil)
+        defer { try? FileManager.default.removeItem(at: home) }
+        let provider = antigravity(answering: Self.agy161Usage, accounts: [
+            ProviderAccountConfig(accountId: "work", label: "", probeConfig: ["folder": home.path, "accountId": home.path], madeBy: .signIn),
+        ])
+        let account = try #require(provider.accounts.first { !$0.isDefault })
+
+        let snapshot = try await provider.refresh(account)
+
+        #expect(snapshot.quotas.map(\.percentRemaining) == [100, 100, 100, 100])
+        #expect(snapshot.quotas.map(\.quotaType) == [.session, .weekly, .modelSpecific("Claude 5h"), .modelSpecific("Claude 7d")])
+        #expect(snapshot.quotas.first?.resetsAt == ISO8601DateFormatter().date(from: "2026-12-22T06:58:50Z"))
+    }
+
+    @Test func `should name an added Antigravity account by the email and plan its agy login holds when usage names none`() async throws {
+        let home = try agyHome(login: #"{"token":{"access_token":"secret"},"auth_method":"consumer","unified":true,"id_token_email":"user@example.com","tier_display_name":"Google AI Pro"}"#)
+        defer { try? FileManager.default.removeItem(at: home) }
+        let provider = antigravity(answering: Self.agy161Usage, accounts: [
+            ProviderAccountConfig(accountId: "work", label: "", probeConfig: ["folder": home.path, "accountId": home.path], madeBy: .signIn),
+        ])
+        let account = try #require(provider.accounts.first { !$0.isDefault })
+
+        let snapshot = try await provider.refresh(account)
+
+        #expect(snapshot.quotas.count == 4)
+        #expect(account.accountEmail == "user@example.com")
+        #expect(snapshot.accountTier?.badgeText.uppercased() == "GOOGLE AI PRO")
+    }
+
+    @Test func `should hand agy's login file to the usage reader for its email and plan, never its token`() throws {
+        let sources = try ProviderFactory.builtIn("antigravity").dataSources(forAccount: ["folder": "/Users/me/agy-work", "accountId": "/Users/me/agy-work"])
+        let login = try #require(sources.first?.context["agyLogin"])
+        #expect(login.path == "/Users/me/agy-work/.gemini/antigravity-cli/antigravity-oauth-token-unified")
+        #expect(Set(login.fields.keys) == ["email", "plan"])
+    }
+
+    /// A home folder for an added login; `login` is agy's login file in it.
+    private func agyHome(login: String?) throws -> URL {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent("agy-home-\(UUID().uuidString)")
+        let folder = home.appendingPathComponent(".gemini/antigravity-cli")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        if let login { try Data(login.utf8).write(to: folder.appendingPathComponent("antigravity-oauth-token-unified")) }
+        return home
+    }
+
     private func antigravity(answering usage: String, accounts: [ProviderAccountConfig]) -> Provider {
         let commands = MockCLIExecutor()
         given(commands).locate(.any).willProduce { @Sendable binary in binary == "agy" ? "/opt/homebrew/bin/agy" : nil }

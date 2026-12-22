@@ -6,7 +6,7 @@
 // left to the model list: the summary is read first, then the model list fills
 // in the pools it left out. `agy usage --json` states the same summary,
 // maybe under a key of its own, with the account's email and plan beside it.
-function read(response) {
+function read(response, context) {
     const object = x => x && typeof x === 'object' && !Array.isArray(x);
     const date = v => {
         if (typeof v !== 'string' || !v) return null;
@@ -62,11 +62,21 @@ function read(response) {
                 || (object(o.paidTier) ? named(o.paidTier, ['name']) : null) || (object(o.currentTier) ? named(o.currentTier, ['name']) : null)
                 || (object(o.plan) ? named(o.plan, ['name', 'planName']) : null) || (object(o.tier) ? named(o.tier, ['name']) : null);
         }
-        if (!Array.isArray(data.groups) && !(object(data.response) && Array.isArray(data.response.groups))) {
-            const inner = holders.slice(1).find(o => Array.isArray(o.groups) || (object(o.response) && Array.isArray(o.response.groups)));
-            if (inner) data = inner;
+        // agy 1.6.1 puts the groups two levels down, under `command.data`,
+        // beside a text `response`: the nearest object holding them, a few levels deep.
+        const holdsGroups = o => Array.isArray(o.groups) || (object(o.response) && Array.isArray(o.response.groups));
+        if (!holdsGroups(data)) {
+            let level = holders.slice(1);
+            for (let depth = 0; depth < 4 && level.length; depth++) {
+                const inner = level.find(holdsGroups);
+                if (inner) { data = inner; break; }
+                level = [].concat(...level.map(o => Object.keys(o).map(k => o[k]).filter(object)));
+            }
         }
     }
+    // The CLI's own login file (a context file), for who it is when the answer names no one.
+    const login = object(context) && object(context.agyLogin) ? context.agyLogin : null;
+    const loginText = v => typeof v === 'string' && v.trim() ? v.trim() : null;
 
     const quotas = [];
     const stated = {};
@@ -109,12 +119,7 @@ function read(response) {
         const argon = modelQuota(models.models, /argon/i, 'Argon 5h');
         if (argon) quotas.push(argon);
     }
-    if (quotas.length) {
-        const result = {quotas};
-        if (plan) result.plan = plan.toUpperCase();
-        if (email) result.account = {email};
-        return result;
-    }
+    if (quotas.length) return answer(quotas);
 
     // The per-model answers: the running app's user status or model configs, or Google's models.
     const status = object(data.userStatus) ? data.userStatus : null;
@@ -135,8 +140,15 @@ function read(response) {
         }
     }
     if (!quotas.length) return {error: {parseFailed: 'No valid model quotas found'}};
-    const result = {quotas};
-    if (plan) result.plan = plan.toUpperCase();
-    if (email) result.account = {email};
-    return result;
+    return answer(quotas);
+
+    // The quotas, with the plan and email the answer states, else its login file's.
+    function answer(quotas) {
+        const result = {quotas};
+        const who = email || (login && loginText(login.email));
+        const tier = plan || (login && loginText(login.plan));
+        if (tier) result.plan = tier.toUpperCase();
+        if (who) result.account = {email: who};
+        return result;
+    }
 }
