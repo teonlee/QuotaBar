@@ -142,6 +142,29 @@ public final class AppSettings {
         didSet { repository.setMenuBarCompactSlots(menuBarCompactSlots) }
     }
 
+    /// Logins the person removed from the compact slots; the slot sync never re-adds them.
+    public var menuBarDismissedSlots: [String] {
+        didSet { repository.setMenuBarDismissedSlots(menuBarDismissedSlots) }
+    }
+
+    /// A deleted login leaves the compact slots, and its dismissal goes with it.
+    /// Its names are its emails and the name the person gave it, never the
+    /// product's name, which would match the default login's slots too.
+    public func forgetMenuBarLogin(_ account: Account) {
+        guard !account.isDefault else { return }
+        forgetMenuBarLogin(id: account.id, providerId: account.providerId,
+                           names: [account.accountEmail, account.email, account.label].compactMap { $0 })
+    }
+
+    public func forgetMenuBarLogin(id: String, providerId: String, names: [String]) {
+        let result = MenuBarSlotAutoSync.forgetting(
+            loginId: id, providerId: providerId, names: names,
+            slots: menuBarCompactSlots, dismissed: menuBarDismissedSlots
+        )
+        if result.slots != menuBarCompactSlots { menuBarCompactSlots = result.slots }
+        if result.dismissed != menuBarDismissedSlots { menuBarDismissedSlots = result.dismissed }
+    }
+
     public var menuBarProviderIds: [String] {
         [menuBarPercentageProviderId] + menuBarAdditionalProviderIds
     }
@@ -539,6 +562,7 @@ public final class AppSettings {
         self.menuBarAdditionalProviderIds = repository.menuBarAdditionalProviderIds()
         self.menuBarProviderSettings = repository.menuBarProviderSettings()
         self.menuBarCompactSlots = repository.menuBarCompactSlots()
+        self.menuBarDismissedSlots = repository.menuBarDismissedSlots()
         self.hasCompletedSetup = repository.hasCompletedSetup()
         self.menuBarPercentageQuotaKey = repository.menuBarPercentageQuotaKey()
         self.menuBarSecondaryQuotaKey = repository.menuBarSecondaryQuotaKey()

@@ -97,6 +97,20 @@ let appTargets: [Target] = [
         ],
         path: "Sources/Infrastructure"
     ),
+    // Local (Teon) addition: the app layer's Domain tests, so they also run under `swift test` on a Command Line Tools-only Mac.
+    .testTarget(
+        name: "AppDomainTests",
+        dependencies: ["Domain", "Quotas", "Monitoring", mockable],
+        path: "Tests/DomainTests/App",
+        sources: ["MenuBarSlotAutoSyncTests.swift"]
+    ),
+    // Local (Teon) addition: the app settings repository tests, so they also run under `swift test` here.
+    .testTarget(
+        name: "AppInfrastructureTests",
+        dependencies: ["Domain", "Infrastructure"],
+        path: "Tests/InfrastructureTests/Settings",
+        sources: ["JSONSettingsRepositoryAppTests.swift"]
+    ),
     .testTarget(
         name: "NotifyDomainTests",
         dependencies: ["Domain"],

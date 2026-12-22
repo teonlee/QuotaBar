@@ -120,8 +120,10 @@ struct ProviderAccountsCard: View {
     }
 
     private func remove(_ account: Account) {
-        provider.accounts.remove(account)
         let settings = AppSettings.shared
+        // Before it goes: the slots may name it by an email only it knows.
+        settings.forgetMenuBarLogin(account)
+        provider.accounts.remove(account)
         let remaining = settings.menuBarProviderIds.filter { $0 != account.id }
         settings.setMenuBarProviderIds(remaining.isEmpty ? [provider.id] : remaining)
         if monitor.selectedProviderId == account.id { monitor.selectedProviderId = provider.id }

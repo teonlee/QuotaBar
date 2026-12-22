@@ -252,6 +252,7 @@ struct AyBarApp: App {
             waitForSetup: firstRunSetup
         )
         statusItemDriver.startMonitoringLifecycle()
+        statusItemDriver.startSlotAutoSyncLifecycle()
         statusItemDriver.startAttachLifecycle()
 
         notchDriver = NotchWindowDriver(

@@ -12,6 +12,8 @@ struct SetupWizardView: View {
     @State private var choosingSlots = false
     @State private var compact = false
     @State private var slots: [MenuBarCompactSlot] = []
+    /// Logins the person removed a slot for, saved as dismissed on Finish.
+    @State private var removedLogins: [String] = []
 
     private var availableProviders: [ProductTab] {
         let pinned = Set(slots.map(\.providerId))
@@ -62,6 +64,7 @@ struct SetupWizardView: View {
         .onAppear {
             slots = settings.menuBarCompactSlots
             compact = !slots.isEmpty
+            removedLogins = []
             choosingSlots = false
         }
     }
@@ -125,7 +128,7 @@ struct SetupWizardView: View {
             Button { slots.swapAt(index, index + 1) } label: { Image(systemName: "chevron.down") }
                 .disabled(index + 1 == slots.count)
                 .accessibilityLabel("Move slot down")
-            Button("Remove", systemImage: "minus.circle") { slots.remove(at: index) }
+            Button("Remove", systemImage: "minus.circle") { removeSlot(at: index) }
                 .labelStyle(.iconOnly)
                 .accessibilityLabel("Remove slot")
         }
@@ -136,7 +139,23 @@ struct SetupWizardView: View {
         slots.append(MenuBarCompactSlot(label: String(provider.name.prefix(4)), providerId: provider.id))
     }
 
+    /// Removing a slot dismisses the login it showed, so the slot sync won't add it back.
+    private func removeSlot(at index: Int) {
+        let lineup = monitor.menuBarSlotLogins(slots: slots)
+        if let dismissal = MenuBarSlotAutoSync.dismissal(ofSlotAt: index, in: slots, lineup: lineup) {
+            removedLogins.append(dismissal)
+        }
+        slots.remove(at: index)
+    }
+
     private func finish() {
+        // Turning compact off is not a dismissal: the logins come back when it's on again.
+        if compact {
+            settings.menuBarDismissedSlots = MenuBarSlotAutoSync.dismissed(
+                settings.menuBarDismissedSlots, adding: removedLogins, keeping: slots,
+                lineup: monitor.menuBarSlotLogins(slots: slots)
+            )
+        }
         settings.menuBarCompactSlots = compact ? slots : []
         if firstRun { settings.backgroundSyncEnabled = true }
         settings.hasCompletedSetup = true

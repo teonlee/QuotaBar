@@ -208,7 +208,11 @@ struct AddAccountSheet: View {
             HStack {
                 if case .failed = fetch {
                     if !account.isDefault {
-                        Button("Remove") { provider.accounts.remove(account); dismiss() }
+                        Button("Remove") {
+                            AppSettings.shared.forgetMenuBarLogin(account)
+                            provider.accounts.remove(account)
+                            dismiss()
+                        }
                     }
                     Spacer()
                     Button("Retry") { verify(account) }

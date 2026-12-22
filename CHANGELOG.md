@@ -7,6 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 ## [Unreleased]
 
 ### Changed
+- With compact slots on, every account you add or sign into (Antigravity, Gemini, Kimi, extensions…) gets a slot at the end once it shows a quota, unless you removed it from the menu bar. Your slot order stays as is, and Antigravity's number is magenta. → [docs](https://github.com/tanguc/aybar/blob/main/docs/features/app/menu-bar/README.md) ([repo](https://github.com/teonlee/QuotaBar))
 - Compact slots add tiny account badges when multiple readings from the same provider are visible. → [docs](https://github.com/tanguc/aybar/blob/main/docs/features/app/menu-bar/README.md) ([GOD-204](https://linear.app/issue/GOD-204))
 - Compact slots show one row of bold, coloured numbers, hide empty slots, and refresh every three minutes by default. → [docs](https://github.com/tanguc/aybar/blob/main/docs/features/app/menu-bar/README.md) ([GOD-204](https://linear.app/issue/GOD-204))
 - The macOS app is now QuotaBar and keeps your existing settings and accounts. → [docs](docs/features/app/setup-wizard/design.md) ([GOD-204](https://linear.app/issue/GOD-204))

@@ -33,6 +33,13 @@ final class StatusItemLabelDriver {
     private var labelSync: ObservationRenderSync<LabelContent>?
     private var loopSync: ObservationRenderSync<RefreshLoopKey>?
     private var blinkSync: ObservationRenderSync<Bool>?
+    private var slotSync: ObservationRenderSync<SlotSyncState>?
+
+    /// The compact slots as saved, and as they would be with every new login added.
+    struct SlotSyncState: Equatable {
+        var current: [MenuBarCompactSlot]
+        var synced: [MenuBarCompactSlot]
+    }
     private var streamConsumer: Task<Void, Never>?
     private var wakeObserver: NSObjectProtocol?
     private var screenObserver: NSObjectProtocol?
@@ -909,6 +916,31 @@ final class StatusItemLabelDriver {
         var stretchesOnBattery: Bool
     }
 
+    /// Keeps the compact slots showing every signed-in login with a reading:
+    /// runs at launch and again whenever the lineup, a reading or the slots
+    /// change, and writes the settings only when a slot is actually added.
+    /// Call once at app startup.
+    func startSlotAutoSyncLifecycle() {
+        guard slotSync == nil else { return }
+        let sync = ObservationRenderSync(
+            // The current slots are part of the value so a change to them is
+            // never skipped as "same synced list as last time".
+            read: { [self] in
+                let slots = settings.menuBarCompactSlots
+                return SlotSyncState(current: slots, synced: MenuBarSlotAutoSync.synced(
+                    slots: slots, dismissed: settings.menuBarDismissedSlots,
+                    lineup: monitor.menuBarSlotLogins(slots: slots)
+                ))
+            },
+            render: { [self] state in
+                guard state.synced != state.current, settings.menuBarCompactSlots == state.current else { return }
+                settings.menuBarCompactSlots = state.synced
+            }
+        )
+        slotSync = sync
+        sync.start()
+    }
+
     /// Starts watching the refresh cadence/target settings and (re)starts the
     /// monitoring loop whenever they change. Call once at app startup.
     func startMonitoringLifecycle() {
@@ -1130,6 +1162,7 @@ enum StatusBarCompactCellRenderer {
         case "codex": colors = (0x4ADE80, 0x146B35)
         case "ext-grok-bot", "grok": colors = (0x38BDF8, 0x005D89)
         case "deepseek": colors = (0xA5B4FC, 0x4B46A4)
+        case "antigravity": colors = (0xD946EF, 0xA21CAF)
         default: colors = (0xFFFFFF, 0x111827)
         }
         return color(darkMenuBar ? colors.dark : colors.light)

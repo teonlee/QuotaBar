@@ -43,6 +43,18 @@ struct JSONSettingsRepositoryAppTests {
     }
 
     @Test
+    func `should remember the logins removed from the compact slots across restarts`() {
+        let (repo, dir) = makeRepository()
+        defer { cleanup(dir) }
+        #expect(repo.menuBarDismissedSlots().isEmpty)
+
+        repo.setMenuBarDismissedSlots(["antigravity|antigravity.me", "kimi|k@example.com"])
+
+        let reopened = JSONSettingsRepository(store: JSONSettingsStore(fileURL: dir.appendingPathComponent("settings.json")))
+        #expect(reopened.menuBarDismissedSlots() == ["antigravity|antigravity.me", "kimi|k@example.com"])
+    }
+
+    @Test
     func `should show account labels in the menu bar when the person never chose`() {
         let (repo, dir) = makeRepository()
         defer { cleanup(dir) }

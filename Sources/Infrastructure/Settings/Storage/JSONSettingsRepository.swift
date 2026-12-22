@@ -195,6 +195,16 @@ public final class JSONSettingsRepository:
         store.write(value: value, key: "app.menuBarCompactSlots")
     }
 
+    /// Logins the person removed from the compact slots (`<providerId>|<login>`),
+    /// which the slot sync never adds back.
+    public func menuBarDismissedSlots() -> [String] {
+        store.read(key: "app.menuBarDismissedSlots") ?? []
+    }
+
+    public func setMenuBarDismissedSlots(_ dismissed: [String]) {
+        store.write(value: dismissed, key: "app.menuBarDismissedSlots")
+    }
+
     public func menuBarProviderSettings() -> [String: MenuBarProviderSettings] {
         let stored: [String: Any] = store.read(key: "app.menuBarProviderSettings") ?? [:]
         return stored.reduce(into: [:]) { result, entry in

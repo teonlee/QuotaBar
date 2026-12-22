@@ -20,6 +20,8 @@ When two or more readings from the same provider are visible, a tiny badge disti
 
 The slots come from `app.menuBarCompactSlots` in `~/.aybar/settings.json`. Each entry has a `label`, `providerId`, and optional `account`. An account name or email matches case-insensitively. An entry without an account takes the next unclaimed login for that provider. An empty array restores the Menu Bar settings described below. Quit AyBar before editing the file and relaunch it afterward.
 
+With compact slots on, an account you add or sign into gets its own slot at the end once it is signed in and shows a real quota. An account that needs setup, isn't signed in, or shows *Usage unknown* doesn't get a slot. Your slots are never moved, renamed or removed. When you remove a slot with **Remove** in the setup wizard, that account is saved in `app.menuBarDismissedSlots` (`<providerId>|<login id or email>`) and isn't added back. Turning compact slots off doesn't count as removing them. Deleting an account removes its slots and its entry in that list.
+
 ## Quick start
 
 1. Settings → **Menu Bar**.
